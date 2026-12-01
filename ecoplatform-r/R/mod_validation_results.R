@@ -17,16 +17,25 @@ workspace_validation_results<-function(input,output,session,repo,current_context
       shiny::p("These are saved results for the run's exact configuration. Date recognition is not calendar validation; findings do not change original data."),
       if(!has_result)shiny::div(class="alert alert-info","No final results have been saved for this run.",utils::tail(run$events$reason,1)),
       if(has_result)shiny::tagList(
-        shiny::div(class="validation-counts",validation_counts_table("Date classifications",s$date_counts),
-          validation_counts_table("Linkage outcomes",s$linkage_counts)),
+        if("geography"%in%unlist(run$request$families)) {
+          progress<-run$progress[run$progress$family=="geography",,drop=FALSE]
+          if(nrow(progress))shiny::p(paste("Coordinates and geography:",validation_status_label(utils::tail(progress$status,1)),
+            "—",utils::tail(progress$message,1)))
+        },
+        shiny::div(class="validation-counts",
+          if("dates"%in%unlist(run$request$families))validation_counts_table("Date classifications",s$date_counts),
+          if("linkage"%in%unlist(run$request$families))validation_counts_table("Linkage outcomes",s$linkage_counts)),
+        if(length(s$geography_counts))validation_geography_counts(s$geography_counts,s$geography_rule_names),
         if(nrow(s$findings))shiny::p(paste("Findings:",paste(paste(s$findings$severity,s$findings$count),collapse="; "))),
         shiny::h3("Coverage by mapped field or relationship"),
         shiny::tags$table(class="table table-striped validation-coverage",
           shiny::tags$thead(shiny::tags$tr(lapply(c("Check","Mapping","State","Population","Evaluated","Rows without saved classification","Explanation"),shiny::tags$th))),
           shiny::tags$tbody(lapply(s$mappings,function(m){
-            population<-if(m$family=="dates")m$population_count else m$extension_population
-            evaluated<-if(m$family=="dates")m$evaluated_rows else m$evaluated_measurements
-            values<-list(validation_family_label(m$family),if(is.null(m$mapping_id))"Unresolved mapping" else m$mapping_id,
+            population<-if(m$family%in%c("dates","geography"))m$population_count else m$extension_population
+            evaluated<-if(m$family%in%c("dates","geography"))m$evaluated_rows else m$evaluated_measurements
+            label<-if(m$family=="geography")paste(m$group_id,validation_geography_table_label(run,m$table_id),sep=" — ") else
+              if(is.null(m$mapping_id))"Unresolved mapping" else m$mapping_id
+            values<-list(validation_family_label(m$family),label,
               validation_status_label(m$status),if(is.null(population))"Unknown" else population,evaluated,
               if(is.null(m$unclassified_rows))"Unknown" else m$unclassified_rows,m$reason)
             shiny::tags$tr(lapply(values,shiny::tags$td))
@@ -38,7 +47,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     choices<-switch(input$validation_detail,
       dates=c("All statuses"="",Recognised="recognised",Ambiguous="ambiguous",Unrecognised="unrecognised",Missing="missing",Incomplete="incomplete","Not evaluated"="not_evaluated"),
       linkage=c("All outcomes"="",Linked="linked",Ambiguous="ambiguous","Missing reference"="missing_reference","Unresolved reference"="unresolved_reference","Not evaluated"="not_evaluated"),
-      findings=c("All severities"="",Error="error",Warning="warning",Information="information"),c("All checks"=""))
+      geography=c("All outcomes"="",Pass="pass",Finding="finding",Uncertain="uncertain","Not evaluated"="not_evaluated","Not applicable"="not_applicable"),
+      findings=c("All severities"="",Critical="critical",Error="error",Warning="warning",Information="information"),c("All checks"=""))
     shiny::updateSelectInput(session,"validation_filter",choices=choices,selected="")
     shiny::updateNumericInput(session,"validation_page",value=1)
   })
@@ -47,7 +57,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
   details<-shiny::reactive({
     run<-selected();local$active_run
     kind<-input$validation_detail
-    if(is.null(kind)||!kind%in%c("dates","linkage","findings","checks"))kind<-"dates"
+    if(is.null(kind)||!kind%in%c("dates","linkage","geography","findings","checks"))kind<-"dates"
     page<-suppressWarnings(as.integer(input$validation_page));if(length(page)!=1L||is.na(page)||page<1L)page<-1L
     size<-suppressWarnings(as.integer(input$validation_page_size));if(length(size)!=1L||is.na(size)||!size%in%c(1L,25L,50L,100L))size<-25L
     filter<-input$validation_filter
@@ -55,7 +65,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     # arrives. Ignore incompatible filters rather than silently hiding rows.
     allowed<-switch(kind,dates=c("recognised","ambiguous","unrecognised","missing","incomplete","not_evaluated"),
       linkage=c("linked","ambiguous","missing_reference","unresolved_reference","not_evaluated"),
-      findings=c("error","warning","information"),character())
+      geography=c("pass","finding","uncertain","not_evaluated","not_applicable"),
+      findings=c("critical","error","warning","information"),character())
     if(is.null(filter)||!filter%in%allowed)filter<-NULL
     query_validation_details(repo,run$operation_id,kind,page,size,filter)
   })
@@ -66,12 +77,22 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     d<-details();kind<-input$validation_detail
     if(!length(d$records))return(data.frame(Information="No saved records on this page. See coverage for unevaluated or unclassified populations."))
     rows<-lapply(d$records,function(r){
-      if(kind=="findings")return(data.frame(Rule=r$rule_id,Severity=r$severity,Rows=paste(unlist(r$row_locators),collapse="; "),
-        Original=paste(vapply(r$original_values,function(x)json_text(x),character(1)),collapse="; "),Explanation=r$reason,check.names=FALSE))
-      if(kind=="checks")return(data.frame(Rule=r$rule_id,Applicability=r$applicability,State=r$execution_state,
-        Population=if(is.null(r$population_count))"Unknown" else r$population_count,Evaluated=r$evaluated_count,Coverage=r$coverage,Explanation=r$reason,check.names=FALSE))
+      binding<-list(Table=if(is.null(r$table_id))"" else validation_geography_table_label(selected(),r$table_id),
+        Group=if(is.null(r$group_id))"" else r$group_id,Mapping=if(is.null(r$mapping_id))"" else r$mapping_id)
+      if(kind=="findings")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,Rows=paste(unlist(r$row_locators),collapse="; "),
+        Original=paste(vapply(r$original_values,function(x)json_text(x),character(1)),collapse="; "),Explanation=geographic_display(r$reason),check.names=FALSE))
+      if(kind=="checks")return(data.frame(binding,Rule=r$rule_id,Applicability=geographic_display(r$applicability),State=geographic_display(r$execution_state),
+        Population=if(is.null(r$population_count))"Unknown" else r$population_count,Evaluated=r$evaluated_count,Coverage=geographic_display(r$coverage),Explanation=geographic_display(r$reason),check.names=FALSE))
       if(kind=="linkage")return(data.frame(Table=r$mapping$extension$table$member,Mapping=r$mapping_id,Row=r$row_number,Outcome=r$outcome,Reference=json_text(r$original_reference),
         Targets=length(r$candidate_core_locators),"Candidate rows"=paste(unlist(r$candidate_core_locators),collapse="; "),check.names=FALSE))
+      if(kind=="geography")return(data.frame(Table=validation_geography_table_label(selected(),r$table_id),Group=r$group_id,Row=r$row_number,Outcome=geographic_display(r$status),
+        `Y / Latitude`=json_text(if(is.null(r$coordinate$original_values$y))r$coordinate$original_values$latitude else r$coordinate$original_values$y),
+        `X / Longitude`=json_text(if(is.null(r$coordinate$original_values$x))r$coordinate$original_values$longitude else r$coordinate$original_values$x),
+        "Declared CRS"=if(is.null(r$coordinate$crs$original))"Unknown" else r$coordinate$crs$original,
+        "Original context"=json_text(r$original_values),
+        "Rule outcomes"=paste(vapply(r$checks,function(c)paste(c$rule_id,geographic_display(c$outcome),geographic_display(c$reason),sep=": "),character(1)),collapse="; "),
+        "Spatial evidence"=json_text(r$evidence),"Review margins (m)"=json_text(r$margin_m),
+        Limitations=paste(geographic_display(unlist(r$limitations)),collapse="; "),check.names=FALSE))
       data.frame(Table=if(is.null(r$mapping$table$member))r$table_id else r$mapping$table$member,Mapping=r$mapping_id,Row=r$row_number,Role=r$date_role,Status=r$status,
         Fields=paste(vapply(r$mapping$columns,function(c)paste0(c$original_header," [",c$position,"]"),character(1)),collapse="; "),
         Original=paste(paste(names(r$original_values),vapply(r$original_values,function(x)json_text(x),character(1)),sep="="),collapse="; "),
@@ -86,9 +107,34 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     paste("Source version:",run$frozen$version_id,"\nConfiguration:",run$frozen$config_id,
       "\nConfiguration hash:",run$frozen$config_hash,"\nFrozen request hash:",run$frozen_hash,
       "\nApplication code hash:",run$frozen$code_hash,
+      if(!is.null(run$frozen$geographic_reference))paste("\nReference snapshot:",run$frozen$geographic_reference$manifest$reference_id,
+        "\nReference manifest hash:",run$frozen$geographic_reference$manifest_hash,
+        "\nReference folder:",if(is.null(run$frozen$geographic_reference$root))"Not supplied" else run$frozen$geographic_reference$root) else "",
       "\nSource files:",paste(vapply(run$frozen$resources,function(r)paste(r$original_name,r$sha256),character(1)),collapse="\n"))
   })
   list(details=details,summary=summary)
+}
+
+geographic_display <- function(x) gsub("_"," ",x,fixed=TRUE)
+
+validation_geography_table_label <- function(run,table_id) {
+  groups<-geographic_groups(run$frozen$configuration,table_id)
+  if(!length(groups))return(table_id)
+  table<-groups[[1]]$table
+  if(!is.null(table$member))return(table$member)
+  resources<-Filter(function(r)identical(r$resource_id,table$resource_id),run$frozen$resources)
+  if(length(resources))resources[[1]]$original_name else table_id
+}
+
+validation_geography_counts <- function(counts,names_by_rule=list()) {
+  columns<-c("pass","finding","uncertain","not_evaluated","not_applicable")
+  shiny::div(shiny::h3("Geographic rule outcomes"),
+    shiny::p("Counts are per rule and mapped group. One row may contribute to several rules; these are not unique-row totals."),
+    shiny::tags$table(class="table table-sm",
+      shiny::tags$thead(shiny::tags$tr(lapply(c("Rule","Pass","Finding","Uncertain","Not evaluated","Not applicable"),shiny::tags$th))),
+      shiny::tags$tbody(lapply(sort(names(counts)),function(id)shiny::tags$tr(
+        shiny::tags$th(if(is.null(names_by_rule[[id]]))id else paste(id,names_by_rule[[id]],sep=" — ")),
+        lapply(columns,function(s)shiny::tags$td(if(is.null(counts[[id]][[s]]))"Unknown" else counts[[id]][[s]])))))))
 }
 
 validation_counts_table<-function(title,counts) {

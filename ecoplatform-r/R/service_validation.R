@@ -4,20 +4,25 @@
 #' @param actor_id Explicit operator label.
 #' @param request_id Caller-owned idempotency key.
 #' @param expected_workspace_revision Optional displayed lifecycle revision.
-#' @param families Character vector containing linkage and/or dates.
+#' @param families Character vector containing linkage, dates and/or geography.
 #' @param max_output_rows Per-family output-row budget, at most one million.
+#' @param reference_root Explicit local geographic reference folder, or NULL.
+#' @param reference_manifest Optional small geographic manifest path; its exact
+#'   JSON snapshot is frozen at submission. Large files are read only in the worker.
 #' @return operation_id/status. Queuing does not execute full-table processing.
 #'   Identical keys return their original run, including after source removal;
 #'   changed payloads or stale/removed new submissions are rejected.
 #' @export
 submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
-  expected_workspace_revision=NULL,families=c("linkage","dates"),max_output_rows=25000L) {
+  expected_workspace_revision=NULL,families=c("linkage","dates"),max_output_rows=25000L,
+  reference_root=NULL,reference_manifest=NULL) {
   contract_texts(families,"families")
-  if(anyDuplicated(families)||any(!families%in%c("linkage","dates")))stop("Unsupported validation families")
+  if(anyDuplicated(families)||any(!families%in%c("linkage","dates","geography")))stop("Unsupported validation families")
   limits<-list(max_output_rows=integer_bound(max_output_rows,"max_output_rows",1000000L))
   scalar_text(actor_id,"actor_id");scalar_text(request_id,"request_id")
   request<-contract_copy(list(version_id=version_id,config_id=config_id,actor_id=actor_id,
     expected_workspace_revision=expected_workspace_revision,families=as.list(families),limits=limits))
+  if("geography"%in%families)request$geographic_reference<-freeze_geography_reference(reference_root,reference_manifest)
   fingerprint<-hash_text(json_text(request))
   with_write(repo$con,function(){
     old<-DBI::dbGetQuery(repo$con,"SELECT o.operation_id,v.request_hash FROM operations o LEFT JOIN validation_requests v ON v.operation_id=o.operation_id WHERE o.request_id=?",params=list(request_id))
@@ -32,6 +37,7 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
       configuration=cfg,code_hash=validation_code_fingerprint(),workspace_revision=get_workspace_state(repo,version_id)$revision,
       resources=lapply(seq_len(nrow(manifest$resources)),function(i)as.list(manifest$resources[i,
         c("resource_id","sha256","original_name","size_bytes"),drop=FALSE]))))
+    if("geography"%in%families)frozen$geographic_reference<-request$geographic_reference
     DBI::dbExecute(repo$con,"INSERT INTO validation_requests VALUES (?,?,?,?,?)",
       params=list(op$operation_id,json_text(request),fingerprint,json_text(frozen),hash_text(json_text(frozen))))
     for(family in families)validation_progress_locked(repo,op$operation_id,family,"queued","Waiting for background worker")
@@ -44,7 +50,8 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
 validation_code_fingerprint <- function() {
   root<-getNamespaceInfo(asNamespace("ecodata"),"path")
   files<-sort(c(list.files(file.path(root,"R"),full.names=TRUE),
-    list.files(system.file("rules",package="ecodata",mustWork=TRUE),full.names=TRUE)),method="radix")
+    list.files(system.file("rules",package="ecodata",mustWork=TRUE),full.names=TRUE),
+    list.files(system.file("reference-manifests",package="ecodata"),full.names=TRUE)),method="radix")
   files<-files[!dir.exists(files)]
   hash_text(json_text(lapply(files,function(path)list(name=paste(basename(dirname(path)),basename(path),sep="/"),sha256=hash_file(path)))))
 }
@@ -128,6 +135,15 @@ validation_progress <- function(repo,operation_id,token,family,status,message) w
 })
 
 invalidate_validation_family <- function(result,family,bad) {
+  if(family=="geography") {
+    for(i in seq_along(result$mappings))if(result$mappings[[i]]$resource_id%in%bad) {
+      m<-result$mappings[[i]];m$rows<-list();m$population_count<-NULL;m$status<-"unreadable"
+      m$reason<-"Source integrity changed before result commit"
+      result$mappings[[i]]<-refresh_geography_mapping(m)
+      result$status<-"completed_with_limitations"
+    }
+    return(result)
+  }
   for(i in seq_along(result$mappings))if(any(result$mappings[[i]]$resource_id%in%bad)) {
     m<-result$mappings[[i]]; m$status<-"unreadable";m$reason<-"Source integrity changed before result commit"
     m$rows<-list();m$findings<-list();m$checks<-list();m$summary<-NULL
@@ -173,12 +189,16 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
       if(cancelled())break
       validation_progress(repo,operation_id,worker_token,family,"running","Reading full configured tables and evaluating enabled checks")
       families[[family]]<-tryCatch({
-        fn<-if(family=="dates")run_date_validation else run_linkage_validation
-        fn(repo,f$version_id,f$config_id,cancelled=cancelled,max_output_rows=run$request$limits$max_output_rows,
-          expected_workspace_revision=f$workspace_revision)
+        if(family=="geography")run_geography_family(repo,f,run$request$limits,cancelled,
+          function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else {
+          fn<-if(family=="dates")run_date_validation else run_linkage_validation
+          fn(repo,f$version_id,f$config_id,cancelled=cancelled,max_output_rows=run$request$limits$max_output_rows,
+            expected_workspace_revision=f$workspace_revision)
+        }
       },error=function(e)list(status="failed",error=conditionMessage(e),mappings=list()))
       validation_progress(repo,operation_id,worker_token,family,families[[family]]$status,
-        if(families[[family]]$status=="failed")families[[family]]$error else "Family finished; see coverage and saved classifications")
+        if(families[[family]]$status=="failed")families[[family]]$error else
+          if(family=="geography")families[[family]]$reason else "Family finished; see coverage and saved classifications")
     }
     if(cancelled()||any(vapply(families,function(x)x$status=="cancelled",logical(1)))) {
       families<-stats::setNames(lapply(run$request$families,function(x)list(status="cancelled",mappings=list(),reason="Cancelled; partial classifications discarded")),unlist(run$request$families))

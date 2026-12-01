@@ -1,0 +1,15 @@
+{
+  "catalogue_version": "geographic-coordinates-1.0",
+  "policy_version": "GEO-1.0",
+  "rule_version": "1.0",
+  "rules": {
+    "GEO-01": "Mapping and CRS readiness",
+    "GEO-02": "Coordinate pair completeness",
+    "GEO-03": "Coordinate numeric form",
+    "GEO-04": "Geographic coordinate ranges",
+    "GEO-09": "Representation diagnostics"
+  },
+  "bounds": {"latitude": 90, "longitude": 180},
+  "degree_crs_aliases": ["EPSG:4326", "WGS84", "WGS 84", "URN:OGC:DEF:CRS:EPSG::4326", "HTTP://WWW.OPENGIS.NET/DEF/CRS/EPSG/0/4326", "HTTPS://WWW.OPENGIS.NET/DEF/CRS/EPSG/0/4326"],
+  "severities": {"invalid_numeric": "critical", "unsupported_format": "warning", "out_of_range": "critical", "missing_pair": "information", "incomplete_pair": "warning", "outer_whitespace": "information"}
+}

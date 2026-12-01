@@ -283,6 +283,8 @@ workspace_server <- function(id, repo) {
     validation <- workspace_validation(input,output,session,repo,current_context,state,tell,attempt)
     date_information <- workspace_date_information(input,output,session,repo,current_context,
       check_form,state,refresh_configs,tell,attempt)
+    geography_information <- workspace_geographic_information(input,output,session,repo,current_context,
+      check_form,state,refresh_configs,tell,attempt,shiny::reactive(date_information$local$request))
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)
   })
 }

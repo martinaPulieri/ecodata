@@ -1,0 +1,380 @@
+{
+    "contract_version": "geographic-reference-manifest-1.0",
+    "created_at": "2026-11-30T09:48:12.414793Z",
+    "licence": "Public domain",
+    "licence_url": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "limitations": [
+        "coarse_screening",
+        "omitted_small_islands_and_lakes",
+        "known_coastline_limitations_northern_Russia_and_southern_Chile",
+        "no_EEZ_or_historical_boundary_assessment",
+        "ambiguous_codes_and_names_unresolved",
+        "observed_land_polygon_near_zero_coordinates"
+    ],
+    "lookup_file": {
+        "bytes": 6809,
+        "file": "derived-20261130T094749-3584/country-lookup.rds",
+        "sha256": "a8739a789515115afd09a96d4d429bf7dd0e614710fafe7020abd8ad7515e876"
+    },
+    "lookup_hash": "bfa94b67da1f555383ea24f87af1fd6ee0dab3350da81e4de77fedf6915c159b",
+    "lookup_policy": "ISO_A2 only; -99 excluded; explicit GEOUNIT/NAME_EN/NAME/NAME_LONG/FORMAL_EN aliases; no sovereignty substitution",
+    "products": [
+        {
+            "advertised_release": "5.1.1",
+            "archive": {
+                "bytes": 5003719,
+                "file": "ne_10m_admin_0_map_units.zip",
+                "sha256": "45bebe2aaf8bf42b9daf4428594925bcb11eabd32fe9dc6e0acf681438053eb5"
+            },
+            "crs": "EPSG:4326",
+            "derivation": {
+                "external_software": {
+                    "GDAL": "3.10.1",
+                    "GDAL_with_GEOS": "true",
+                    "GEOS": "3.13.0",
+                    "PROJ": "9.5.1",
+                    "USE_PROJ_H": "true",
+                    "proj.4": "9.5.1"
+                },
+                "invalid_source_features": [
+                    173
+                ],
+                "method": "sf::st_make_valid with default s2 rebuild; attributes selected",
+                "result_valid": true,
+                "s2_version": "1.1.9",
+                "sf_version": "1.0.24",
+                "source_validity_reasons": [
+                    "Loop 0: Edge 1028 has duplicate vertex with edge 1033"
+                ]
+            },
+            "derived": {
+                "bytes": 5275438,
+                "file": "derived-20261130T094749-3584/countries.rds",
+                "sha256": "96ffdf6ba569afd2232e9a05a3e7d6eb5c668b9b4b63e76bfdb802a00762150e"
+            },
+            "download_url": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_map_units.zip",
+            "feature_count": 298,
+            "members": [
+                {
+                    "bytes": 92821,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.README.html",
+                    "sha256": "a3ff0772bca41d798bd5f3527fdaa43993deac2b031e35316679e3d16ef19105"
+                },
+                {
+                    "bytes": 7,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.VERSION.txt",
+                    "sha256": "548358969090d629b41888f5fe664ac31b7203dfd849f7c1ef820ac055b62191"
+                },
+                {
+                    "bytes": 5,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.cpg",
+                    "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+                },
+                {
+                    "bytes": 1124400,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.dbf",
+                    "sha256": "0e0c5817fbf299fe9f65ba5f1e5abe66b5a84d6d16bda5b7fafba3861f2e5b20"
+                },
+                {
+                    "bytes": 145,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.prj",
+                    "sha256": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4"
+                },
+                {
+                    "bytes": 8878092,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.shp",
+                    "sha256": "e62f2508578b812aeca46cd3d2f208e0a6ff141fb0d4048c0d984839f7917bcc"
+                },
+                {
+                    "bytes": 2484,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_map_units/ne_10m_admin_0_map_units.shx",
+                    "sha256": "5d5081948127a1b3153866ba6d6671df47ba26522175482ada82f1d413328c39"
+                }
+            ],
+            "observed_release": "5.1.1",
+            "product": "ne_10m_admin_0_map_units",
+            "publisher": "Natural Earth",
+            "retrieved_at": "2026-11-30T09:47:59.972162Z",
+            "role": "countries",
+            "source_url": "https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-details/"
+        },
+        {
+            "advertised_release": "5.1.1",
+            "archive": {
+                "bytes": 3269070,
+                "file": "ne_10m_land.zip",
+                "sha256": "e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc"
+            },
+            "crs": "EPSG:4326",
+            "derivation": {
+                "external_software": {
+                    "GDAL": "3.10.1",
+                    "GDAL_with_GEOS": "true",
+                    "GEOS": "3.13.0",
+                    "PROJ": "9.5.1",
+                    "USE_PROJ_H": "true",
+                    "proj.4": "9.5.1"
+                },
+                "invalid_source_features": [
+
+                ],
+                "method": "No geometry repair; attributes selected",
+                "result_valid": true,
+                "s2_version": "1.1.9",
+                "sf_version": "1.0.24",
+                "source_validity_reasons": [
+
+                ]
+            },
+            "derived": {
+                "bytes": 3178332,
+                "file": "derived-20261130T094749-3584/land.rds",
+                "sha256": "61caf922ebf2486278ac194e260846491377628387851aebac1a889227efc1a2"
+            },
+            "download_url": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_land.zip",
+            "feature_count": 11,
+            "members": [
+                {
+                    "bytes": 37096,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.README.html",
+                    "sha256": "f22176c0b44403fd7b7381a404562007a595c477ca72d23d9b7ed3949e948b12"
+                },
+                {
+                    "bytes": 7,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.VERSION.txt",
+                    "sha256": "548358969090d629b41888f5fe664ac31b7203dfd849f7c1ef820ac055b62191"
+                },
+                {
+                    "bytes": 5,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.cpg",
+                    "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+                },
+                {
+                    "bytes": 350,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.dbf",
+                    "sha256": "e422520372e65c6fb8220888580e5331d04699bcd71c27e53ad42e241a531cbd"
+                },
+                {
+                    "bytes": 145,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.prj",
+                    "sha256": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4"
+                },
+                {
+                    "bytes": 7166824,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.shp",
+                    "sha256": "4cad3a49bc75c1a4c2f3d7efae04f2f8e63151c96764b2658effabf524331fa6"
+                },
+                {
+                    "bytes": 188,
+                    "file": "derived-20261130T094749-3584/ne_10m_land/ne_10m_land.shx",
+                    "sha256": "f3b02a190c3020eeafd0f48de982619826b57ecd853cbc68e4fc049652891a04"
+                }
+            ],
+            "observed_release": "5.1.1",
+            "product": "ne_10m_land",
+            "publisher": "Natural Earth",
+            "retrieved_at": "2026-11-30T09:48:06.312602Z",
+            "role": "land",
+            "source_url": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/"
+        },
+        {
+            "advertised_release": "5.0.0",
+            "archive": {
+                "bytes": 2349685,
+                "file": "ne_10m_lakes.zip",
+                "sha256": "0803a06f9c3cb4671d89b68c48b142aad9366ba40f665245e12a913fbc61722a"
+            },
+            "crs": "EPSG:4326",
+            "derivation": {
+                "external_software": {
+                    "GDAL": "3.10.1",
+                    "GDAL_with_GEOS": "true",
+                    "GEOS": "3.13.0",
+                    "PROJ": "9.5.1",
+                    "USE_PROJ_H": "true",
+                    "proj.4": "9.5.1"
+                },
+                "invalid_source_features": [
+                    29,
+                    54,
+                    131,
+                    318,
+                    413,
+                    510,
+                    626,
+                    642,
+                    667,
+                    739,
+                    750,
+                    820,
+                    842,
+                    1052,
+                    1060,
+                    1187,
+                    1280,
+                    1293,
+                    1314
+                ],
+                "method": "sf::st_make_valid with default s2 rebuild; attributes selected",
+                "result_valid": true,
+                "s2_version": "1.1.9",
+                "sf_version": "1.0.24",
+                "source_validity_reasons": [
+                    "Loop 0: Edge 255 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 0 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 22 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 36 is degenerate (duplicate vertex)",
+                    "Edge 44 has duplicate vertex with edge 47",
+                    "Loop 0: Edge 1 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 0 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 0 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 58 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 28 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 1 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 8 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 1 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 79 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 154 is degenerate (duplicate vertex)",
+                    "Edge 490 has duplicate vertex with edge 493",
+                    "Loop 0: Edge 0 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 22 is degenerate (duplicate vertex)",
+                    "Loop 0: Edge 45 is degenerate (duplicate vertex)"
+                ]
+            },
+            "derived": {
+                "bytes": 2103544,
+                "file": "derived-20261130T094749-3584/lakes.rds",
+                "sha256": "48b8bd2736c6d78a903d3fcee874f0af783fbd23294a8b94a20dd41e00a8be4b"
+            },
+            "download_url": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_lakes.zip",
+            "feature_count": 1355,
+            "members": [
+                {
+                    "bytes": 45753,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.README.html",
+                    "sha256": "a5832c49127848fa7ecd16ef3a6b708464249f16d4689596a64fd3988f0731ce"
+                },
+                {
+                    "bytes": 7,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.VERSION.txt",
+                    "sha256": "30d0ad7c0f48ffeaaf390112b5b95823c7efa1da3ee5abc116eb481989340b58"
+                },
+                {
+                    "bytes": 5,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.cpg",
+                    "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+                },
+                {
+                    "bytes": 9993116,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.dbf",
+                    "sha256": "0edaa87f76c2221c986f0796ce0b54b1c418e9032afba46f8e302edc41193495"
+                },
+                {
+                    "bytes": 145,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.prj",
+                    "sha256": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4"
+                },
+                {
+                    "bytes": 2682580,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.shp",
+                    "sha256": "11064fa55ed91b56a0d86733643c1a5bfcc137fdf044e83f471978a5b86617e1"
+                },
+                {
+                    "bytes": 10940,
+                    "file": "derived-20261130T094749-3584/ne_10m_lakes/ne_10m_lakes.shx",
+                    "sha256": "a11ffb02e862b6c4ec8c015e6e0c70502f21bc71dcd79312b8dbc676f7e4c557"
+                }
+            ],
+            "observed_release": "5.0.0",
+            "product": "ne_10m_lakes",
+            "publisher": "Natural Earth",
+            "retrieved_at": "2026-11-30T09:48:10.880306Z",
+            "role": "lakes",
+            "source_url": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/"
+        },
+        {
+            "advertised_release": "5.1.1",
+            "archive": {
+                "bytes": 215221,
+                "file": "ne_10m_admin_0_disputed_areas.zip",
+                "sha256": "a250c1cf8ab68898399928a1fa1d5c242eb4de6335cb51a7f7a7f12a9f3c8438"
+            },
+            "crs": "EPSG:4326",
+            "derivation": {
+                "external_software": {
+                    "GDAL": "3.10.1",
+                    "GDAL_with_GEOS": "true",
+                    "GEOS": "3.13.0",
+                    "PROJ": "9.5.1",
+                    "USE_PROJ_H": "true",
+                    "proj.4": "9.5.1"
+                },
+                "invalid_source_features": [
+
+                ],
+                "method": "No geometry repair; attributes selected",
+                "result_valid": true,
+                "s2_version": "1.1.9",
+                "sf_version": "1.0.24",
+                "source_validity_reasons": [
+
+                ]
+            },
+            "derived": {
+                "bytes": 156190,
+                "file": "derived-20261130T094749-3584/disputed.rds",
+                "sha256": "c46ec290d2af2095482ecbc73c72580cce10407842619d4419299399b9a4c53d"
+            },
+            "download_url": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_disputed_areas.zip",
+            "feature_count": 99,
+            "members": [
+                {
+                    "bytes": 42288,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.README.html",
+                    "sha256": "faeda4f1615e4088327ceef1db67bba9fe54e089538a0739382e19d3417f6a68"
+                },
+                {
+                    "bytes": 7,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.VERSION.txt",
+                    "sha256": "548358969090d629b41888f5fe664ac31b7203dfd849f7c1ef820ac055b62191"
+                },
+                {
+                    "bytes": 5,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.cpg",
+                    "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+                },
+                {
+                    "bytes": 326368,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.dbf",
+                    "sha256": "93064dad28997bffb3822fb320049ebd34e5d9375ab33f3b0c64a065b7df0745"
+                },
+                {
+                    "bytes": 145,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.prj",
+                    "sha256": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4"
+                },
+                {
+                    "bytes": 243156,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.shp",
+                    "sha256": "5c44088c26c93e5317a7ca3be83c6cffc4d53370a7199f070df3c42cf6f7add5"
+                },
+                {
+                    "bytes": 892,
+                    "file": "derived-20261130T094749-3584/ne_10m_admin_0_disputed_areas/ne_10m_admin_0_disputed_areas.shx",
+                    "sha256": "3d928545d18ff6b44f51b2262f0ebdb260c372f5123fad1184ae40ebcbc7474a"
+                }
+            ],
+            "observed_release": "5.1.1",
+            "product": "ne_10m_admin_0_disputed_areas",
+            "publisher": "Natural Earth",
+            "retrieved_at": "2026-11-30T09:48:11.375660Z",
+            "role": "disputed",
+            "source_url": "https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-breakaway-disputed-areas/"
+        }
+    ],
+    "reference_id": "geography-natural-earth-1.0",
+    "scale": "1:10,000,000",
+    "spatial_coverage": "Global cartographic coverage; omitted small features possible",
+    "temporal_coverage": "Pinned modern reference snapshot; historical territorial status unavailable",
+    "viewpoint": "Natural Earth default de facto; disputed-area mask applied"
+}

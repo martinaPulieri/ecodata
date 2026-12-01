@@ -12,7 +12,9 @@ submit_validation_run(
   request_id,
   expected_workspace_revision = NULL,
   families = c("linkage", "dates"),
-  max_output_rows = 25000L
+  max_output_rows = 25000L,
+  reference_root = NULL,
+  reference_manifest = NULL
 )
 }
 \arguments{
@@ -26,9 +28,14 @@ submit_validation_run(
 
 \item{expected_workspace_revision}{Optional displayed lifecycle revision.}
 
-\item{families}{Character vector containing linkage and/or dates.}
+\item{families}{Character vector containing linkage, dates and/or geography.}
 
 \item{max_output_rows}{Per-family output-row budget, at most one million.}
+
+\item{reference_root}{Explicit local geographic reference folder, or NULL.}
+
+\item{reference_manifest}{Optional small geographic manifest path; its exact
+JSON snapshot is frozen at submission. Large files are read only in the worker.}
 }
 \value{
 operation_id/status. Queuing does not execute full-table processing.

@@ -2,11 +2,16 @@
 # submission token and result selection. No table scanning occurs in Run handlers.
 workspace_validation <- function(input,output,session,repo,current_context,state,tell,attempt) {
   ns<-session$ns
-  local<-shiny::reactiveValues(form=NULL,submitted_key=NULL,active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL)
+  local<-shiny::reactiveValues(form=NULL,submitted_key=NULL,active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL,families_seen=FALSE)
+  shiny::observeEvent(input$validation_families,{
+    if(length(input$validation_families))local$families_seen<-TRUE
+  },ignoreNULL=FALSE)
   shiny::observeEvent(current_context()$token,{
     ctx<-current_context()
     local$form<-list(token=ctx$token,request_id=new_id(repo,"validation_request"))
     local$submitted_key<-NULL;local$active_operation<-NULL;local$active_run<-NULL
+    shiny::updateCheckboxGroupInput(session,"validation_families",selected=c("linkage","dates",
+      if(length(geographic_groups(ctx$config)))"geography"))
   },ignoreInit=FALSE)
   refresh<-function(){
     refresh_validation_workers(repo)
@@ -54,8 +59,12 @@ workspace_validation <- function(input,output,session,repo,current_context,state
       existing<-get_operation(repo,pending$operation_id[1])$operation$request_id
       if(existing!=input$validation_run$request_id)stop("A validation run for this version is already queued or running")
     }
+    families<-input$validation_families
+    if(is.null(families)&&!isTRUE(local$families_seen))families<-c("linkage","dates",if(length(geographic_groups(ctx$config)))"geography")
+    if(!length(families))stop("Select at least one check family")
     op<-submit_validation_run(repo,ctx$version_id,ctx$config$config_id,input$actor,
-      input$validation_run$request_id,ctx$workspace_revision)
+      input$validation_run$request_id,ctx$workspace_revision,families=families,
+      reference_root=if(is.null(input$validation_reference_root))NULL else input$validation_reference_root)
     local$submitted_key<-input$validation_run$request_id;local$active_operation<-op$operation_id
     state$validation_preferred<-op$operation_id
     start_validation_worker(repo,op$operation_id)
@@ -95,7 +104,8 @@ workspace_validation <- function(input,output,session,repo,current_context,state
     legacy<-local$legacy
     shiny::tagList(shiny::h2("Run validation"),
       shiny::p(paste("Selected revision",ctx$config$revision,"\u2014 all files in this source version.")),
-      shiny::p("Checks: exact occurrence\u2013measurement linkage and lexical date patterns. Each family reports its own coverage and limitations."),
+      shiny::p("Selected checks run independently in the background. Geographic checks include coordinate form, ranges, country and declared environment consistency."),
+      shiny::p(paste(length(geographic_groups(ctx$config)),"saved geographic group(s). Review any stale or missing declarations before running.")),
       shiny::div(class="alert alert-info","Mappings require a usable descriptor or explicit approval. Review suggestions under Missing information. Recognised date patterns are not calendar-validity checks."),
       shiny::div(class="action-row",
         if(ctx$workspace_state=="active"&&!is.null(form))validation_bound_button(ns,"validation_run",
@@ -152,6 +162,6 @@ validation_status_label<-function(x) {
   result<-unname(labels[x]); result[is.na(result)]<-x[is.na(result)];result
 }
 validation_family_label<-function(x) {
-  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",run="Run")
+  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",geography="Coordinates and geography",run="Run")
   result<-unname(labels[x]);result[is.na(result)]<-x[is.na(result)];result
 }

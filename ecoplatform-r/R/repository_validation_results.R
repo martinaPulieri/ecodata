@@ -48,8 +48,8 @@ prepare_validation_batches <- function(result) {
   batches<-list()
   for (family in names(result$families)) for (i in seq_along(result$families[[family]]$mappings)) {
       m <- result$families[[family]]$mappings[[i]]
-      population <- if(family=="dates")m$population_count else m$extension_population
-      evaluated <- if(family=="dates")m$evaluated_rows else m$evaluated_measurements
+      population <- if(family%in%c("dates","geography"))m$population_count else m$extension_population
+      evaluated <- if(family%in%c("dates","geography"))m$evaluated_rows else m$evaluated_measurements
       detail <- m; detail$rows <- NULL; detail$findings <- NULL; detail$checks <- NULL
       if(!is.null(detail$multiplicity))detail$multiplicity$per_unique_key<-NULL
       table_id <- if(!is.null(m$table_id))m$table_id else if(!is.null(m$context))m$context$validation_spec$linkage_mappings[[1]]$extension$table$table_id else NULL
@@ -60,7 +60,7 @@ prepare_validation_batches <- function(result) {
       if(length(m$rows)) {
         rows <- data.frame(operation_id=operation_id,family=family,mapping_index=i,
           row_number=vapply(m$rows,function(r)r$row_number,numeric(1)),
-          status=vapply(m$rows,function(r)if(family=="dates")r$status else r$outcome,character(1)),
+          status=vapply(m$rows,function(r)if(family%in%c("dates","geography"))r$status else r$outcome,character(1)),
           table_id=vapply(m$rows,function(r)r$table_id,character(1)),
           record_json=vapply(m$rows,json_text,character(1)),stringsAsFactors=FALSE)
       }
@@ -97,6 +97,7 @@ prepare_validation_batches <- function(result) {
 persist_validation_result <- function(repo, operation_id, token, result) {
   run<-get_validation_run(repo,operation_id)
   bad<-character()
+  bad_reference<-character()
   prepared<-prepare_validation_batches(result)
   repeat {
     # Recheck after all expensive staging, outside the SQLite write reservation.
@@ -104,9 +105,14 @@ persist_validation_result <- function(repo, operation_id, token, result) {
     verified<-verify_input(repo,run$frozen$version_id)$resources
     current_bad<-verified$resource_id[is.na(verified$ok)|!verified$ok]
     new_bad<-setdiff(current_bad,bad)
-    if(!length(new_bad)){verified_at<-utc_now();break}
+    current_reference_bad<-if(is.null(result$families$geography))character() else
+      geographic_reference_files_ok(list(verification_files=result$families$geography$reference_files))
+    new_reference_bad<-setdiff(current_reference_bad,bad_reference)
+    if(!length(new_bad)&&!length(new_reference_bad)){verified_at<-utc_now();break}
     bad<-union(bad,new_bad)
     for(family in names(result$families))result$families[[family]]<-invalidate_validation_family(result$families[[family]],family,bad)
+    bad_reference<-union(bad_reference,new_reference_bad)
+    if(length(bad_reference))result$families$geography<-invalidate_geography_references(result$families$geography,bad_reference)
     result$status<-validation_overall_status(result$families)
     prepared<-prepare_validation_batches(result)
   }
@@ -123,7 +129,8 @@ persist_validation_result <- function(repo, operation_id, token, result) {
     DBI::dbExecute(repo$con,"INSERT INTO validation_results VALUES (?,?,?)",params=list(operation_id,prepared$payload,hash_text(prepared$payload)))
     for(table in names(prepared$tables))if(!is.null(prepared$tables[[table]]))DBI::dbAppendTable(repo$con,table,prepared$tables[[table]])
     for(family in names(result$families))validation_progress_locked(repo,operation_id,family,result$families[[family]]$status,
-      if(identical(result$families[[family]]$status,"failed"))result$families[[family]]$error else "Final saved assessment; see coverage and classifications")
+      if(identical(result$families[[family]]$status,"failed"))result$families[[family]]$error else
+        if(family=="geography")result$families[[family]]$reason else "Final saved assessment; see coverage and classifications")
     validation_progress_locked(repo,operation_id,"run",result$status,paste("Source and application snapshot verified after staging at",verified_at))
     record_operation_event_locked(repo,operation_id,result$status,"validation-worker",
       if(result$status=="completed")"Enabled checks finished; findings are not a dataset pass" else "See saved family status and coverage limitations")
@@ -148,7 +155,7 @@ get_validation_result <- function(repo, operation_id) {
 #' Query saved validation details with SQL pagination
 #' @param repo Open repository handle.
 #' @param operation_id Exact validation operation ID.
-#' @param kind dates, linkage, findings or checks.
+#' @param kind dates, linkage, geography, findings or checks.
 #' @param page One-based page number.
 #' @param page_size Positive page size, at most 200.
 #' @param status Optional exact row status or finding severity filter.
@@ -156,21 +163,33 @@ get_validation_result <- function(repo, operation_id) {
 #' @export
 query_validation_details <- function(repo, operation_id, kind, page=1L, page_size=25L, status=NULL) {
   get_validation_run(repo,operation_id)
-  kind <- contract_enum(kind,c("dates","linkage","findings","checks"),"detail kind")
+  kind <- contract_enum(kind,c("dates","linkage","geography","findings","checks"),"detail kind")
   page <- integer_bound(page,"page",.Machine$integer.max); page_size <- integer_bound(page_size,"page_size",200L)
-  table <- switch(kind,dates="validation_rows",linkage="validation_rows",findings="validation_findings",checks="validation_checks")
+  table <- switch(kind,dates="validation_rows",linkage="validation_rows",geography="validation_rows",findings="validation_findings",checks="validation_checks")
   where <- "operation_id=?"; args <- list(operation_id)
-  if(kind%in%c("dates","linkage")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
+  if(kind%in%c("dates","linkage","geography")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
   if(!is.null(status)&&nzchar(status)) {
     scalar_text(status,"status")
     if(kind=="checks")stop("Checks do not support a row-status filter")
     where<-paste(where,if(kind=="findings")"AND severity=?" else "AND status=?");args<-c(args,list(status))
   }
   total<-DBI::dbGetQuery(repo$con,paste("SELECT count(*) AS n FROM",table,"WHERE",where),params=args)$n
-  order<-if(kind%in%c("dates","linkage"))"mapping_index,row_number" else if(kind=="findings")"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
-  rows<-DBI::dbGetQuery(repo$con,paste("SELECT record_json FROM",table,"WHERE",where,"ORDER BY",order,"LIMIT ? OFFSET ?"),
+  order<-if(kind%in%c("dates","linkage","geography"))"mapping_index,row_number" else if(kind=="findings")"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
+  rows<-DBI::dbGetQuery(repo$con,paste("SELECT d.record_json,d.family,m.table_id AS bound_table_id,m.mapping_id AS bound_mapping_id,",
+    "json_extract(m.detail_json,'$.group_id') AS bound_group_id FROM (SELECT * FROM",table,"WHERE",where,"ORDER BY",order,
+    "LIMIT ? OFFSET ?) d LEFT JOIN validation_mappings m ON m.operation_id=d.operation_id AND m.family=d.family AND m.mapping_index=d.mapping_index ORDER BY",
+    paste0("d.",strsplit(order,",",fixed=TRUE)[[1]],collapse=",")),
     params=c(args,list(page_size,(as.double(page)-1)*page_size)))
-  list(total=total,page=page,page_size=page_size,records=lapply(rows$record_json,decode_json))
+  # Older saved check/finding payloads omitted their binding. Recover it from
+  # the immutable mapping row without rewriting historical scientific results.
+  records<-lapply(seq_len(nrow(rows)),function(i){record<-decode_json(rows$record_json[[i]])
+    if(rows$family[[i]]=="geography")for(key in c("table_id","mapping_id","group_id"))
+      if(is.null(record[[key]])) {
+        value<-rows[[paste0("bound_",key)]][[i]]
+        if(!is.na(value))record[[key]]<-value
+      }
+    record})
+  list(total=total,page=page,page_size=page_size,records=records)
 }
 
 #' Read saved coverage summaries without loading full row details
@@ -183,14 +202,38 @@ get_validation_summary <- function(repo, operation_id) {
   rows<-DBI::dbGetQuery(repo$con,"SELECT family,mapping_index,detail_json FROM validation_mappings WHERE operation_id=? ORDER BY family,mapping_index",params=list(operation_id))
   date_counts<-stats::setNames(as.list(rep(0L,6)),c("recognised","ambiguous","unrecognised","missing","incomplete","not_evaluated"))
   linkage_counts<-stats::setNames(as.list(rep(0L,5)),c("linked","ambiguous","missing_reference","unresolved_reference","not_evaluated"))
+  geography_counts<-list()
+  geography_unknown<-list()
   mappings<-lapply(seq_len(nrow(rows)),function(i){
     m<-decode_json(rows$detail_json[[i]]); m$family<-rows$family[[i]]
     m
   })
-  for(m in mappings) if(!is.null(m$summary)) {
+  for(m in mappings) if(!is.null(m$summary)&&m$family=="geography") {
+    for(id in names(m$summary$rules))for(label in names(m$summary$rules[[id]])) {
+      value<-m$summary$rules[[id]][[label]]
+      if(is.null(value)||isTRUE(geography_unknown[[id]][[label]])) {
+        geography_counts[[id]][label]<-list(NULL);geography_unknown[[id]][[label]]<-TRUE;next
+      }
+      old<-geography_counts[[id]][[label]]
+      geography_counts[[id]][[label]]<-if(is.null(old))value else old+value
+    }
+  } else if(!is.null(m$summary)) {
     for(label in names(m$summary$counts))if(m$family=="dates")date_counts[[label]]<-date_counts[[label]]+m$summary$counts[[label]] else
       linkage_counts[[label]]<-linkage_counts[[label]]+m$summary$counts[[label]]
   }
   findings<-DBI::dbGetQuery(repo$con,"SELECT severity,count(*) AS count FROM validation_findings WHERE operation_id=? GROUP BY severity",params=list(operation_id))
-  list(run=run,mappings=mappings,date_counts=date_counts,linkage_counts=linkage_counts,findings=findings)
+  # Extract only the two small saved rule dictionaries, not the full row payload.
+  # Results remain readable if installed catalogues are changed or unavailable.
+  geography_rule_names<-list()
+  if(length(geography_counts)) {
+    saved<-DBI::dbGetQuery(repo$con,paste("SELECT",
+      "json_extract(payload_json,'$.families.geography.context.coordinate_context.rules.snapshot.rules') AS coordinates,",
+      "json_extract(payload_json,'$.families.geography.context.rules.snapshot.rules') AS consistency,",
+      "json_extract(payload_json,'$.families.geography.context.locality_rules.snapshot.rules') AS locality",
+      "FROM validation_results WHERE operation_id=?"),params=list(operation_id))
+    if(nrow(saved))for(column in names(saved))if(!is.na(saved[[column]][[1]]))
+      geography_rule_names<-c(geography_rule_names,decode_json(saved[[column]][[1]]))
+  }
+  list(run=run,mappings=mappings,date_counts=date_counts,linkage_counts=linkage_counts,geography_counts=geography_counts,
+    geography_rule_names=geography_rule_names,findings=findings)
 }

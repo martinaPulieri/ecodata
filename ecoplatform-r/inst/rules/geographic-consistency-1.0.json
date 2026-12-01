@@ -1,0 +1,16 @@
+{
+  "catalogue_version": "geographic-consistency-1.0",
+  "policy_version": "GEO-1.0",
+  "rule_version": "1.0",
+  "rules": {
+    "GEO-05": "Country name/code resolution",
+    "GEO-06": "Coordinate/country consistency",
+    "GEO-07": "Declared environment consistency",
+    "GEO-08": "Horizontal coordinate uncertainty"
+  },
+  "country_margin_m": 5000,
+  "coast_margin_m": 5000,
+  "viewpoint": "Frozen reference viewpoint; no historical or legal authority",
+  "lookup_normalisation": "Unicode outer whitespace removal and ASCII case folding only",
+  "default_limitations": ["coarse_reference_screening", "omitted_islands_and_inland_water_possible", "historical_boundaries_not_assessed"]
+}

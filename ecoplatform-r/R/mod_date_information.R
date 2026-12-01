@@ -73,7 +73,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
           })),
           if(length(Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,local$request$questions)))
             shiny::tags$details(shiny::tags$summary("Other reading or relationship information"),shiny::uiOutput(ns("clarification_panel"))),
-          shiny::p(class="field-help","Only the date field and declared format are saved. Original values remain unchanged. Calendar validity is not assessed."))
+          shiny::p(class="field-help","Run validation registers selected fields and settings. Original values remain unchanged. Calendar validity is not assessed."))
       }
     shiny::tagList(shiny::h2("Missing information"),content)
   })
@@ -97,6 +97,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
         for(j in fields){p<-input[[format_id(i,j)]];complete<-complete&&!is.null(p)&&nzchar(p)}
       }
     }
+    if(is.function(state$geography_collect))ready<-ready||isTRUE(state$geography_collect(FALSE)$ready)
     session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=TRUE,
       disabled=!ready||!complete||local$submitted||ctx$workspace_state!="active",
       input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
@@ -166,15 +167,22 @@ workspace_date_information <- function(input,output,session,repo,current_context
         declarations[[length(declarations)+1L]]<-list(table_id=t$table_id,columns=c(value=as.numeric(position)),pattern_id=pattern)
       }
     }
-    saved<-save_date_declarations(repo,local$request,declarations,input$actor,
-      replace_table_ids=vapply(ts,`[[`,character(1),"table_id"))
+    geography<-if(is.function(state$geography_collect))state$geography_collect(TRUE) else list(declarations=list(),replace_table_ids=character(),ready=FALSE)
+    metadata<-geographic_draft_metadata(ctx$config,geography,input$actor)
+    families<-c(if(length(declarations))"dates",if(isTRUE(geography$ready)||length(geographic_groups(ctx$config)))"geography")
+    if(!length(families))stop("Select date or geographic fields before running validation")
+    saved<-if(length(declarations))save_date_declarations(repo,local$request,declarations,input$actor,
+      replace_table_ids=vapply(ts,`[[`,character(1),"table_id"),geographic_draft=geography) else ctx$config
+    if(!length(declarations)&&length(geography$replace_table_ids))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
+      metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=input$actor,
+      expected_workspace_revision=ctx$workspace_revision)
     op<-submit_validation_run(repo,ctx$version_id,saved$config_id,input$actor,local$request_id,
-      ctx$workspace_revision,families="dates")
+      ctx$workspace_revision,families=families,reference_root=input$validation_reference_root)
     local$submitted<-TRUE;local$operation<-op$operation_id;state$validation_preferred<-op$operation_id
     refresh_configs(ctx$version_id,saved$config_id);state$source_tick<-state$source_tick+1L
     start_validation_worker(repo,op$operation_id);state$history_tick<-state$history_tick+1L
     shiny::updateTabsetPanel(session,"view",selected="validation")
-    tell("Date declarations saved. Date validation is running against the declared formats.","info")
+    tell("Selected fields and Geodetic Datum registered. Validation is running; follow its progress below.","info")
   }))
   list(local=local,poll=poll,format_id=format_id)
 }

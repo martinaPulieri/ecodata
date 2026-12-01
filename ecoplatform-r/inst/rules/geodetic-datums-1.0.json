@@ -1,0 +1,18 @@
+{
+  "catalogue_version":"geodetic-datums-1.0",
+  "rules":{"GEO-10":"Coordinate/locality consistency"},
+  "projected":{
+    "EPSG:3003":"Gauss–Boaga West — Monte Mario / Italy zone 1",
+    "EPSG:3004":"Gauss–Boaga East — Monte Mario / Italy zone 2",
+    "EPSG:32632":"WGS 84 / UTM zone 32N",
+    "EPSG:32633":"WGS 84 / UTM zone 33N",
+    "EPSG:32634":"WGS 84 / UTM zone 34N",
+    "EPSG:25832":"ETRS89 / UTM zone 32N",
+    "EPSG:25833":"ETRS89 / UTM zone 33N",
+    "EPSG:23032":"ED50 / UTM zone 32N",
+    "EPSG:23033":"ED50 / UTM zone 33N",
+    "EPSG:3064":"IGM95 / UTM zone 32N",
+    "EPSG:3065":"IGM95 / UTM zone 33N"
+  },
+  "geographic":{"EPSG:4326":"WGS 84 latitude / longitude"}
+}

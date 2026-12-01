@@ -35,7 +35,7 @@ prepare_date_information <- function(repo,version_id,config_id,expected_workspac
 }
 
 # One explicit Run action confirms all selected fields and exact formats together.
-save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL) {
+save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL) {
   cfg<-clarification_context(repo,request)
   scalar_text(actor_id,"actor_id")
   if(!is.list(declarations)||!length(declarations))stop("Select at least one date field and its format")
@@ -66,6 +66,7 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
   spec$date_mappings<-Filter(function(old)!old$table$table_id%in%replace_table_ids,spec$date_mappings)
   spec$date_mappings<-c(spec$date_mappings,mappings)
   metadata<-cfg$metadata
+  if(!is.null(geographic_draft))metadata<-geographic_draft_metadata(cfg,geographic_draft,actor_id)
   metadata$date_format_selection<-list(mapping_ids=as.list(ids))
   save_configuration(repo,cfg$version_id,parsers=cfg$parsers,metadata=metadata,schema=cfg$schema,
     expected_revision=cfg$revision,actor_id=actor_id,validation_spec=spec,
