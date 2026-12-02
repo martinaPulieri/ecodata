@@ -38,7 +38,7 @@ column_contract <- function(table, position) {
 #' @param table Table declaration from new_validation_table().
 #' @param mapping_id Stable identifier unique within one validation specification.
 #' @param date_role Explicit role, for example sampling_date or analysis_date.
-#' @param columns Named numeric zero-based positions: value, or day/month/year.
+#' @param columns Named numeric zero-based positions: value, year, month/year, or day/month/year.
 #'   Component roles are names, regardless of physical column order.
 #' @param source descriptor, user or suggested.
 #' @param actor_id Explicit operator/system provenance label.
@@ -61,12 +61,12 @@ new_date_mapping <- function(table, mapping_id, date_role, columns, source,
   if (!is.logical(confirmed) || length(confirmed) != 1L || is.na(confirmed)) stop("Invalid confirmed flag")
   if (source == "suggested" && confirmed) stop("A suggested mapping cannot claim confirmation")
   if (!is.numeric(columns) || is.null(names(columns)) || anyDuplicated(names(columns)) ||
-      !(setequal(names(columns), "value") || setequal(names(columns), c("day", "month", "year")))) stop("Columns require value or named day/month/year roles")
+      !(setequal(names(columns), "value") || setequal(names(columns), "year") || setequal(names(columns), c("month", "year")) || setequal(names(columns), c("day", "month", "year")))) stop("Columns require value, year, month/year or day/month/year roles")
   if (anyDuplicated(columns)) stop("Component columns must be distinct")
   refs <- lapply(columns, function(position) column_contract(table, position))
   scalar_text(date_order_evidence, "date order evidence", empty = TRUE)
   if (!is.null(date_order)) {
-    if (length(columns) != 1L) stop("Split roles already specify component order")
+    if (!setequal(names(columns), "value")) stop("Split roles already specify component order")
     date_order <- contract_enum(date_order, c("DMY", "MDY", "YMD"), "date_order")
     scalar_text(date_order_evidence, "date order evidence")
   } else if (nzchar(date_order_evidence)) stop("Date order evidence requires a date order")
@@ -74,9 +74,9 @@ new_date_mapping <- function(table, mapping_id, date_role, columns, source,
     columns = refs, source = source, actor_id = actor_id, evidence = evidence,
     confirmed = confirmed, date_order = date_order, date_order_evidence = date_order_evidence)
   if (!is.null(declared_pattern)) {
-    patterns <- date_patterns("date-patterns-1.2")$patterns
+    patterns <- date_patterns("date-patterns-1.3")$patterns
     contract_enum(declared_pattern, names(patterns), "declared date format")
-    if (identical(patterns[[declared_pattern]]$kind,"split") != (length(columns)==3L))
+    if (identical(patterns[[declared_pattern]]$kind,"split") != (!setequal(names(columns), "value")) || (identical(patterns[[declared_pattern]]$kind,"split") && !setequal(names(columns), names(patterns[[declared_pattern]]$widths))))
       stop("Declared date format does not match the selected column structure")
     result$declared_pattern <- declared_pattern
   }

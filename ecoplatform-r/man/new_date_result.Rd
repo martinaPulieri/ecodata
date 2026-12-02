@@ -22,7 +22,7 @@ new_date_result(
 
 \item{row_number}{One-based logical data-row number, excluding headers.}
 
-\item{original_values}{Named character vector/list (value or day/month/year).
+\item{original_values}{Named character vector/list (value, year, month/year, or day/month/year).
 Values must be decoded text, including literal NA, whitespace and leading zeros.}
 
 \item{status}{recognised, ambiguous, unrecognised, missing, incomplete or not_evaluated.}

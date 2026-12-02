@@ -10,8 +10,9 @@ run_geographic_consistency(
   config_id,
   reference = NULL,
   cancelled = function() FALSE,
-  max_output_rows = 25000L,
-  expected_workspace_revision = NULL
+  max_output_rows = 100000L,
+  expected_workspace_revision = NULL,
+  progress = function(message) NULL
 )
 }
 \arguments{
@@ -24,9 +25,11 @@ unavailable references while independent uncertainty checks still run.}
 
 \item{cancelled}{Cooperative cancellation function.}
 
-\item{max_output_rows}{Maximum row/group records, default 25000.}
+\item{max_output_rows}{Maximum row/group records, default 100000.}
 
 \item{expected_workspace_revision}{Optional displayed membership revision.}
+
+\item{progress}{Optional callback receiving batch progress messages.}
 }
 \value{
 geographic-consistency-evaluation-1.0 with frozen source/configuration,

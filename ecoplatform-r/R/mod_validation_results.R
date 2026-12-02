@@ -1,5 +1,5 @@
 # SQL-backed result browsing never rereads current input files or parser settings.
-workspace_validation_results<-function(input,output,session,repo,current_context,local) {
+workspace_validation_results<-function(input,output,session,repo,current_context,local,calendar=NULL) {
   selected<-shiny::reactive({
     ctx<-current_context();local$runs
     id<-input$validation_result
@@ -8,13 +8,15 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     shiny::req(run$frozen$version_id==ctx$version_id)
     run
   })
+  if(!is.null(calendar))calendar$bind(selected)
   summary<-shiny::reactive({run<-selected();local$active_run;get_validation_summary(repo,run$operation_id)})
   output$validation_summary<-shiny::renderUI({
     s<-summary();run<-s$run
     has_result<-nrow(DBI::dbGetQuery(repo$con,"SELECT operation_id FROM validation_results WHERE operation_id=?",params=list(run$operation_id)))>0L
     shiny::tagList(shiny::h3(validation_status_label(run$status)),
       shiny::p(paste("Saved revision",run$frozen$configuration$revision,"\u2014 Operator:",run$request$actor_id)),
-      shiny::p("These are saved results for the run's exact configuration. Date recognition is not calendar validation; findings do not change original data."),
+      shiny::p(if(is.null(s$calendar_rules))"These are saved results for the run's exact configuration. Date recognition is not calendar validation; findings do not change original data." else
+        "These are saved results for the run's exact configuration. Date format recognition and calendar validity are separate assessments; findings do not change original data."),
       if(!has_result)shiny::div(class="alert alert-info","No final results have been saved for this run.",utils::tail(run$events$reason,1)),
       if(has_result)shiny::tagList(
         if("geography"%in%unlist(run$request$families)) {
@@ -31,8 +33,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         shiny::tags$table(class="table table-striped validation-coverage",
           shiny::tags$thead(shiny::tags$tr(lapply(c("Check","Mapping","State","Population","Evaluated","Rows without saved classification","Explanation"),shiny::tags$th))),
           shiny::tags$tbody(lapply(s$mappings,function(m){
-            population<-if(m$family%in%c("dates","geography"))m$population_count else m$extension_population
-            evaluated<-if(m$family%in%c("dates","geography"))m$evaluated_rows else m$evaluated_measurements
+            population<-if(m$family%in%c("dates","calendar","geography"))m$population_count else m$extension_population
+            evaluated<-if(m$family%in%c("dates","calendar","geography"))m$evaluated_rows else m$evaluated_measurements
             label<-if(m$family=="geography")paste(m$group_id,validation_geography_table_label(run,m$table_id),sep=" — ") else
               if(is.null(m$mapping_id))"Unresolved mapping" else m$mapping_id
             values<-list(validation_family_label(m$family),label,
@@ -93,7 +95,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         "Rule outcomes"=paste(vapply(r$checks,function(c)paste(c$rule_id,geographic_display(c$outcome),geographic_display(c$reason),sep=": "),character(1)),collapse="; "),
         "Spatial evidence"=json_text(r$evidence),"Review margins (m)"=json_text(r$margin_m),
         Limitations=paste(geographic_display(unlist(r$limitations)),collapse="; "),check.names=FALSE))
-      data.frame(Table=if(is.null(r$mapping$table$member))r$table_id else r$mapping$table$member,Mapping=r$mapping_id,Row=r$row_number,Role=r$date_role,Status=r$status,
+      data.frame(Table=if(is.null(r$mapping$table$member))r$table_id else r$mapping$table$member,Mapping=r$mapping_id,Row=r$row_number,Role=r$date_role,Status=r$status,Precision=if(is.null(r$date_precision))"" else r$date_precision,
         Fields=paste(vapply(r$mapping$columns,function(c)paste0(c$original_header," [",c$position,"]"),character(1)),collapse="; "),
         Original=paste(paste(names(r$original_values),vapply(r$original_values,function(x)json_text(x),character(1)),sep="="),collapse="; "),
         Patterns=paste(vapply(r$candidates,function(c)c$pattern$format,character(1)),collapse="; "),
@@ -107,6 +109,9 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     paste("Source version:",run$frozen$version_id,"\nConfiguration:",run$frozen$config_id,
       "\nConfiguration hash:",run$frozen$config_hash,"\nFrozen request hash:",run$frozen_hash,
       "\nApplication code hash:",run$frozen$code_hash,
+      if(!is.null(run$frozen$calendar_rules))paste("\nCalendar rule catalogue:",run$frozen$calendar_rules$version,
+        "\nCalendar policy:",run$frozen$calendar_rules$snapshot$policy_version,"\nCalendar engine:",run$frozen$calendar_rules$snapshot$engine_version,
+        "\nCalendar rule snapshot hash:",run$frozen$calendar_rules$sha256) else "",
       if(!is.null(run$frozen$geographic_reference))paste("\nReference snapshot:",run$frozen$geographic_reference$manifest$reference_id,
         "\nReference manifest hash:",run$frozen$geographic_reference$manifest_hash,
         "\nReference folder:",if(is.null(run$frozen$geographic_reference$root))"Not supplied" else run$frozen$geographic_reference$root) else "",

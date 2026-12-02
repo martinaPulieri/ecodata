@@ -25,7 +25,7 @@ new_date_mapping(
 
 \item{date_role}{Explicit role, for example sampling_date or analysis_date.}
 
-\item{columns}{Named numeric zero-based positions: value, or day/month/year.
+\item{columns}{Named numeric zero-based positions: value, year, month/year, or day/month/year.
 Component roles are names, regardless of physical column order.}
 
 \item{source}{descriptor, user or suggested.}

@@ -98,3 +98,24 @@ until acknowledged by the browser; unchanged choices are not resent each poll.
 This increment does not add a review-decision workflow, exports, general type/
 required-field rules, calendar checks, harmonisation or integration. Task 2F owns
 the broader integrated acceptance gate; later tasks own those scientific features.
+
+## Calendar saving, 2 December 2026
+
+New date submissions additionally freeze calendar-rules-1.0 and its canonical
+snapshot hash. The existing managed worker derives a calendar family from the
+lexical family's original rows and frozen mapping context. No second source
+read or session worker is used. Disabled rules/patterns and conflicting format
+declarations cannot produce calendar verdicts. Direct lexical services retain
+their earlier contracts.
+
+Enabled runs use validation-run-1.1 with calendar-evaluation-1.0 and
+calendar-row-1.0. Generic v3 mapping/row tables store the new family under
+family=calendar, using the existing immutable keys and status-filter index.
+Atomic finalisation, cancellation, ownership and source/code integrity checks
+cover both dimensions. An insert failure rolls back the complete result.
+
+SQL detail kind calendar and saved mapping summaries support the Shiny calendar
+panel. Labels and provenance come from the run's frozen policy snapshot; reading
+history never reruns calendar rules. Historical requests without a calendar
+snapshot remain lexical-only and are not backfilled. No schema migration,
+conversion or harmonisation is introduced by this increment.

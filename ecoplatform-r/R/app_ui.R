@@ -56,7 +56,7 @@ workspace_ui <- function(id = "workspace") {
           shiny::tabPanel("Validation", value = "validation",
             shiny::div(class = "surface tab-surface",
               shiny::checkboxGroupInput(ns("validation_families"),"Checks to run",
-                c("Occurrence–measurement linkage"="linkage","Date patterns"="dates","Coordinates and geographic consistency"="geography"),
+                c("Occurrence–measurement linkage"="linkage","Date formats and calendar validity"="dates","Coordinates and geographic consistency"="geography"),
                 selected=c("linkage","dates"),inline=TRUE),
               shiny::textInput(ns("validation_reference_root"),"Local geographic reference folder",
                 value=Sys.getenv("ECODATA_GEOGRAPHIC_REFERENCE_ROOT",unset="")),
@@ -64,8 +64,10 @@ workspace_ui <- function(id = "workspace") {
               shiny::uiOutput(ns("validation_panel")),
               shiny::div(class="table-scroll",shiny::tableOutput(ns("validation_progress"))))),
           shiny::tabPanel("Results", value = "results",
-            shiny::div(class="surface tab-surface",shiny::h2("Saved validation results"),
-              shiny::selectInput(ns("validation_result"),"Saved run",choices=character()),
+            shiny::div(class="surface tab-surface",shiny::h2("Validation results"),
+              shiny::selectInput(ns("validation_result"),"Run",choices=character()),
+              shiny::uiOutput(ns("calendar_saved_panel")),
+              shiny::h3("Saved validation results"),
               shiny::uiOutput(ns("validation_summary")),
               shiny::h3("Record details"),
               shiny::div(class="parser-grid",
@@ -85,6 +87,6 @@ workspace_ui <- function(id = "workspace") {
               shiny::selectInput(ns("operation"), "Operation details", choices = character()),
               shiny::uiOutput(ns("operation_summary")),
               shiny::div(class = "table-scroll", shiny::tableOutput(ns("events_table")))))))),
-    shiny::tags$footer(class = "app-footer", "Validation preserves original values. Date recognition describes lexical patterns; calendar validity is not assessed.")
+    shiny::tags$footer(class = "app-footer", "Original values are preserved. Date format matching and calendar validity are reported separately.")
   )
 }

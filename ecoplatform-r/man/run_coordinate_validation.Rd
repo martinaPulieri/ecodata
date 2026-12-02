@@ -9,8 +9,9 @@ run_coordinate_validation(
   version_id,
   config_id,
   cancelled = function() FALSE,
-  max_output_rows = 25000L,
-  expected_workspace_revision = NULL
+  max_output_rows = 100000L,
+  expected_workspace_revision = NULL,
+  progress = function(message) NULL
 )
 }
 \arguments{
@@ -23,6 +24,8 @@ run_coordinate_validation(
 \item{max_output_rows}{Maximum row/group records across all groups, at most one million.}
 
 \item{expected_workspace_revision}{Optional displayed membership revision.}
+
+\item{progress}{Optional callback receiving batch progress messages.}
 }
 \value{
 Frozen coordinate-evaluation-1.0 context and independently assessed

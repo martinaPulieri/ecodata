@@ -19,7 +19,7 @@ test_that("declared two-digit years preserve their width and never invent a cent
   expect_equal(rows[[1]]$candidates[[1]]$pattern$widths$year,2)
   expect_equal(rows[[1]]$observed_widths$value,8)
   expect_false(out$value_conversion)
-  expect_equal(cfg$validation_spec$patterns$version,"date-patterns-1.2")
+  expect_equal(cfg$validation_spec$patterns$version,"date-patterns-1.3")
   for(version in c("date-patterns-0.1","date-patterns-1.0","date-patterns-1.1"))
     expect_false("dmy-slash-yy"%in%names(date_patterns(version)$patterns))
   expect_true(verify_input(repo,f$v$version_id)$ok)

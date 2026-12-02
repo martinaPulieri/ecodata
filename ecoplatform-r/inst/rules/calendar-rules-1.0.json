@@ -1,0 +1,32 @@
+{
+  "catalogue_version": "calendar-rules-1.0",
+  "policy_version": "CAL-1.0",
+  "engine_version": "calendar-dates-core-0.2",
+  "assessment_contract": "calendar-date-assessment-0.1",
+  "calendar_system": "proleptic_gregorian",
+  "year_range": [1, 9999],
+  "month_range": [1, 12],
+  "day_range": [1, 31],
+  "leap_year": "divisible by 4, except centuries unless divisible by 400",
+  "missing": "all selected values blank or whitespace; literal NA remains text",
+  "incomplete": "some required components blank; lower declared precision is not incomplete",
+  "format_gate": "exact confirmed pattern and available lexical prerequisites",
+  "two_digit_year": "not_fully_assessable; no century inferred",
+  "partial_precision": "check supplied components only; infer no month or day",
+  "timestamp_scope": "calendar-date component only",
+  "interval_scope": "calendar-date endpoints only; ordering not assessed",
+  "value_conversion": false,
+  "classifications": {
+    "missing": "Missing",
+    "incomplete": "Incomplete",
+    "format_mismatch": "Format mismatch",
+    "impossible_date": "Impossible date",
+    "valid_date": "Valid date",
+    "valid_month_year": "Valid month/year",
+    "valid_year": "Valid year",
+    "valid_date_component": "Calendar date valid (timestamp)",
+    "valid_date_components": "Calendar dates valid (interval)",
+    "not_fully_assessable": "Not fully assessable",
+    "not_assessed": "Not assessed"
+  }
+}

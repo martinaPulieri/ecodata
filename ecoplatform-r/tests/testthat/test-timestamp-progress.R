@@ -13,12 +13,12 @@ test_that("a declared timestamp without timezone validates exactly and preserves
   cfg<-save_date_declarations(repo,r,list(list(table_id=r$preparation$tables[[1]]$table_id,
     columns=c(value=1),pattern_id="timestamp-no-zone")),"tester")
   out<-run_date_validation(repo,f$v$version_id,cfg$config_id)
-  expect_equal(out$engine_version,"lexical-dates-1.1")
+  expect_equal(out$engine_version,"lexical-dates-1.2")
   rows<-out$mappings[[1]]$rows
   expect_equal(vapply(rows,`[[`,character(1),"status"),c("recognised",rep("unrecognised",4)))
   expect_equal(rows[[1]]$original_values$value,"2009-06-29T00:00:00")
   expect_equal(rows[[1]]$candidates[[1]]$pattern$timezone,"unspecified")
-  expect_equal(cfg$validation_spec$patterns$version,"date-patterns-1.2")
+  expect_equal(cfg$validation_spec$patterns$version,"date-patterns-1.3")
   expect_true(verify_input(repo,f$v$version_id)$ok)
   expect_false("timestamp-no-zone"%in%names(date_patterns("date-patterns-1.0")$patterns))
   expect_false("timestamp-no-zone"%in%names(date_patterns("date-patterns-0.1")$patterns))

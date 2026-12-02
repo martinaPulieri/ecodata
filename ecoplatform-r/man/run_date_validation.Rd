@@ -10,8 +10,9 @@ run_date_validation(
   config_id,
   mapping_id = NULL,
   cancelled = function() FALSE,
-  max_output_rows = 25000L,
-  expected_workspace_revision = NULL
+  max_output_rows = 100000L,
+  expected_workspace_revision = NULL,
+  progress = function(message) NULL
 )
 }
 \arguments{
@@ -26,9 +27,11 @@ run_date_validation(
 \item{cancelled}{Cooperative function returning one nonmissing logical flag.}
 
 \item{max_output_rows}{Maximum emitted row records across all date mappings
-(default 25000). Over-budget mappings have explicit unevaluated coverage.}
+(default 100000). Over-budget mappings have explicit unevaluated coverage.}
 
 \item{expected_workspace_revision}{Optional displayed lifecycle revision.}
+
+\item{progress}{Optional callback receiving batch progress messages.}
 }
 \value{
 date-evaluation-1.0 containing independent per-mapping rows, status

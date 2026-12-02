@@ -48,8 +48,8 @@ prepare_validation_batches <- function(result) {
   batches<-list()
   for (family in names(result$families)) for (i in seq_along(result$families[[family]]$mappings)) {
       m <- result$families[[family]]$mappings[[i]]
-      population <- if(family%in%c("dates","geography"))m$population_count else m$extension_population
-      evaluated <- if(family%in%c("dates","geography"))m$evaluated_rows else m$evaluated_measurements
+      population <- if(family%in%c("dates","calendar","geography"))m$population_count else m$extension_population
+      evaluated <- if(family%in%c("dates","calendar","geography"))m$evaluated_rows else m$evaluated_measurements
       detail <- m; detail$rows <- NULL; detail$findings <- NULL; detail$checks <- NULL
       if(!is.null(detail$multiplicity))detail$multiplicity$per_unique_key<-NULL
       table_id <- if(!is.null(m$table_id))m$table_id else if(!is.null(m$context))m$context$validation_spec$linkage_mappings[[1]]$extension$table$table_id else NULL
@@ -60,7 +60,7 @@ prepare_validation_batches <- function(result) {
       if(length(m$rows)) {
         rows <- data.frame(operation_id=operation_id,family=family,mapping_index=i,
           row_number=vapply(m$rows,function(r)r$row_number,numeric(1)),
-          status=vapply(m$rows,function(r)if(family%in%c("dates","geography"))r$status else r$outcome,character(1)),
+          status=vapply(m$rows,function(r)if(family%in%c("dates","calendar","geography"))r$status else r$outcome,character(1)),
           table_id=vapply(m$rows,function(r)r$table_id,character(1)),
           record_json=vapply(m$rows,json_text,character(1)),stringsAsFactors=FALSE)
       }
@@ -123,11 +123,12 @@ persist_validation_result <- function(repo, operation_id, token, result) {
         result$config_hash != run$frozen$config_hash || result$frozen_hash != run$frozen_hash) stop("Result differs from frozen request")
     if (run$cancel_requested && result$status != "cancelled") {
       result$status<-"cancelled"
-      result$families<-stats::setNames(lapply(run$request$families,function(x)list(status="cancelled",mappings=list(),reason="Cancelled before atomic commit; partial classifications discarded")),unlist(run$request$families))
+      enabled<-validation_run_families(run)
+      result$families<-stats::setNames(lapply(enabled,function(x)list(status="cancelled",mappings=list(),reason="Cancelled before atomic commit; partial classifications discarded")),enabled)
       prepared<-prepare_validation_batches(result)
     }
     DBI::dbExecute(repo$con,"INSERT INTO validation_results VALUES (?,?,?)",params=list(operation_id,prepared$payload,hash_text(prepared$payload)))
-    for(table in names(prepared$tables))if(!is.null(prepared$tables[[table]]))DBI::dbAppendTable(repo$con,table,prepared$tables[[table]])
+    for(table in names(prepared$tables))if(!is.null(prepared$tables[[table]]))append_validation_batches(repo$con,table,prepared$tables[[table]])
     for(family in names(result$families))validation_progress_locked(repo,operation_id,family,result$families[[family]]$status,
       if(identical(result$families[[family]]$status,"failed"))result$families[[family]]$error else
         if(family=="geography")result$families[[family]]$reason else "Final saved assessment; see coverage and classifications")
@@ -141,7 +142,7 @@ persist_validation_result <- function(repo, operation_id, token, result) {
 #' Retrieve a saved, hash-verified structured validation result
 #' @param repo Open repository handle.
 #' @param operation_id Exact validation operation ID.
-#' @return Full validation-run-1.0 payload, or NULL before atomic finalisation.
+#' @return Full versioned validation-run payload, or NULL before atomic finalisation.
 #'   Historical retrieval does not require an active input or unchanged parser.
 #' @export
 get_validation_result <- function(repo, operation_id) {
@@ -155,7 +156,7 @@ get_validation_result <- function(repo, operation_id) {
 #' Query saved validation details with SQL pagination
 #' @param repo Open repository handle.
 #' @param operation_id Exact validation operation ID.
-#' @param kind dates, linkage, geography, findings or checks.
+#' @param kind dates (lexical), calendar, linkage, geography, findings or checks.
 #' @param page One-based page number.
 #' @param page_size Positive page size, at most 200.
 #' @param status Optional exact row status or finding severity filter.
@@ -163,18 +164,18 @@ get_validation_result <- function(repo, operation_id) {
 #' @export
 query_validation_details <- function(repo, operation_id, kind, page=1L, page_size=25L, status=NULL) {
   get_validation_run(repo,operation_id)
-  kind <- contract_enum(kind,c("dates","linkage","geography","findings","checks"),"detail kind")
+  kind <- contract_enum(kind,c("dates","calendar","linkage","geography","findings","checks"),"detail kind")
   page <- integer_bound(page,"page",.Machine$integer.max); page_size <- integer_bound(page_size,"page_size",200L)
-  table <- switch(kind,dates="validation_rows",linkage="validation_rows",geography="validation_rows",findings="validation_findings",checks="validation_checks")
+  table <- switch(kind,dates="validation_rows",calendar="validation_rows",linkage="validation_rows",geography="validation_rows",findings="validation_findings",checks="validation_checks")
   where <- "operation_id=?"; args <- list(operation_id)
-  if(kind%in%c("dates","linkage","geography")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
+  if(kind%in%c("dates","calendar","linkage","geography")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
   if(!is.null(status)&&nzchar(status)) {
     scalar_text(status,"status")
     if(kind=="checks")stop("Checks do not support a row-status filter")
     where<-paste(where,if(kind=="findings")"AND severity=?" else "AND status=?");args<-c(args,list(status))
   }
   total<-DBI::dbGetQuery(repo$con,paste("SELECT count(*) AS n FROM",table,"WHERE",where),params=args)$n
-  order<-if(kind%in%c("dates","linkage","geography"))"mapping_index,row_number" else if(kind=="findings")"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
+  order<-if(kind%in%c("dates","calendar","linkage","geography"))"mapping_index,row_number" else if(kind=="findings")"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
   rows<-DBI::dbGetQuery(repo$con,paste("SELECT d.record_json,d.family,m.table_id AS bound_table_id,m.mapping_id AS bound_mapping_id,",
     "json_extract(m.detail_json,'$.group_id') AS bound_group_id FROM (SELECT * FROM",table,"WHERE",where,"ORDER BY",order,
     "LIMIT ? OFFSET ?) d LEFT JOIN validation_mappings m ON m.operation_id=d.operation_id AND m.family=d.family AND m.mapping_index=d.mapping_index ORDER BY",
@@ -202,6 +203,8 @@ get_validation_summary <- function(repo, operation_id) {
   rows<-DBI::dbGetQuery(repo$con,"SELECT family,mapping_index,detail_json FROM validation_mappings WHERE operation_id=? ORDER BY family,mapping_index",params=list(operation_id))
   date_counts<-stats::setNames(as.list(rep(0L,6)),c("recognised","ambiguous","unrecognised","missing","incomplete","not_evaluated"))
   linkage_counts<-stats::setNames(as.list(rep(0L,5)),c("linked","ambiguous","missing_reference","unresolved_reference","not_evaluated"))
+  calendar_rules<-run$frozen$calendar_rules
+  calendar_counts<-if(is.null(calendar_rules))list() else stats::setNames(as.list(rep(0L,length(calendar_rules$snapshot$classifications))),names(calendar_rules$snapshot$classifications))
   geography_counts<-list()
   geography_unknown<-list()
   mappings<-lapply(seq_len(nrow(rows)),function(i){
@@ -219,7 +222,8 @@ get_validation_summary <- function(repo, operation_id) {
     }
   } else if(!is.null(m$summary)) {
     for(label in names(m$summary$counts))if(m$family=="dates")date_counts[[label]]<-date_counts[[label]]+m$summary$counts[[label]] else
-      linkage_counts[[label]]<-linkage_counts[[label]]+m$summary$counts[[label]]
+      if(m$family=="calendar")calendar_counts[[label]]<-calendar_counts[[label]]+m$summary$counts[[label]] else
+        linkage_counts[[label]]<-linkage_counts[[label]]+m$summary$counts[[label]]
   }
   findings<-DBI::dbGetQuery(repo$con,"SELECT severity,count(*) AS count FROM validation_findings WHERE operation_id=? GROUP BY severity",params=list(operation_id))
   # Extract only the two small saved rule dictionaries, not the full row payload.
@@ -234,6 +238,6 @@ get_validation_summary <- function(repo, operation_id) {
     if(nrow(saved))for(column in names(saved))if(!is.na(saved[[column]][[1]]))
       geography_rule_names<-c(geography_rule_names,decode_json(saved[[column]][[1]]))
   }
-  list(run=run,mappings=mappings,date_counts=date_counts,linkage_counts=linkage_counts,geography_counts=geography_counts,
+  list(run=run,mappings=mappings,date_counts=date_counts,calendar_counts=calendar_counts,calendar_rules=calendar_rules,linkage_counts=linkage_counts,geography_counts=geography_counts,
     geography_rule_names=geography_rule_names,findings=findings)
 }

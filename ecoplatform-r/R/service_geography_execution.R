@@ -85,7 +85,7 @@ run_geography_family <- function(repo,frozen,limits,cancelled,progress=function(
     error=function(e){reference_error<<-conditionMessage(e);NULL})
   progress("Assessing coordinate and geographic consistency rules")
   evaluation<-run_geographic_consistency(repo,frozen$version_id,frozen$config_id,reference=reference,
-    cancelled=cancelled,max_output_rows=limits$max_output_rows,expected_workspace_revision=frozen$workspace_revision)
+    cancelled=cancelled,max_output_rows=limits$max_output_rows,expected_workspace_revision=frozen$workspace_revision,progress=progress)
   mappings<-lapply(evaluation$groups,function(m){
     if(is.null(m$reason))m$reason<-"Geographic rules assessed independently; see per-rule coverage"
     m$mapping_id<-paste(m$table_id,m$group_id,sep=":geography:")
@@ -99,7 +99,7 @@ run_geography_family <- function(repo,frozen,limits,cancelled,progress=function(
   list(contract_version="geography-family-1.0",status=evaluation$status,context=evaluation$context,
     reference_error=reference_error,reference_files=if(is.null(reference))list() else reference$verification_files,
     mappings=mappings,reason=if(!length(mappings))"No confirmed geographic groups; confirm geographic fields first" else
-      if(is.null(reference))"Reference unavailable; independent coordinate checks retained" else "Geographic rules assessed independently")
+      "Geographic rules assessed independently; see per-rule coverage and skipped checks")
 }
 
 invalidate_geography_references <- function(result,bad) {

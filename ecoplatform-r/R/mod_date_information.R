@@ -1,3 +1,15 @@
+date_structure_roles <- function(structure) {
+  switch(if(is.null(structure)) "single" else structure,
+    split=c("day","month","year"), `split-month-year`=c("month","year"),
+    `split-year`="year", character())
+}
+
+date_mapping_structure <- function(mapping) {
+  if(setequal(names(mapping$columns), "value")) "single" else
+    if(length(mapping$columns)==3L) "split" else
+      if(length(mapping$columns)==2L) "split-month-year" else "split-year"
+}
+
 # Approved date workflow. Background preparation never shares a SQLite handle.
 workspace_date_information <- function(input,output,session,repo,current_context,
   check_form,state,refresh_configs,tell,attempt) {
@@ -62,18 +74,18 @@ workspace_date_information <- function(input,output,session,repo,current_context
             if(t$status!="complete")return(shiny::tags$li(shiny::strong(label),shiny::p(t$reason),
               shiny::p("Correct the source or reading settings. This table cannot be validated yet.")))
             saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings)
-            selected<-unlist(lapply(saved,function(m)if(length(m$columns)==1L)as.character(m$columns$value$position) else NULL),use.names=FALSE)
-            split_saved<-Filter(function(m)length(m$columns)==3L,saved)
+            selected<-unlist(lapply(saved,function(m)if(setequal(names(m$columns),"value"))as.character(m$columns$value$position) else NULL),use.names=FALSE)
+            split_saved<-Filter(function(m)!setequal(names(m$columns),"value"),saved)
             shiny::tags$li(shiny::strong(label),
-              shiny::selectInput(ns(paste0("info_structure_",i)),"Date structure",c("Single field(s)"="single","Separate day, month and year"="split"),
-                selected=if(length(split_saved)&&!length(selected))"split" else "single"),
-              shiny::conditionalPanel(sprintf("input['%s'] !== 'split'",ns(paste0("info_structure_",i))),
+              shiny::selectInput(ns(paste0("info_structure_",i)),"Date structure",c("Single field(s)"="single","Separate day, month and year"="split","Separate month and year"="split-month-year","Year only"="split-year"),
+                selected=if(length(split_saved)&&!length(selected))date_mapping_structure(split_saved[[1]]) else "single"),
+              shiny::conditionalPanel(sprintf("input['%s'] === 'single'",ns(paste0("info_structure_",i))),
                 shiny::selectInput(ns(paste0("info_fields_",i)),"Date field",c("Select column(s)"="",column_choices(t$schema)),selected=selected,multiple=TRUE)),
               shiny::uiOutput(ns(paste0("info_formats_",i))))
           })),
           if(length(Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,local$request$questions)))
             shiny::tags$details(shiny::tags$summary("Other reading or relationship information"),shiny::uiOutput(ns("clarification_panel"))),
-          shiny::p(class="field-help","Run validation registers selected fields and settings. Original values remain unchanged. Calendar validity is not assessed."))
+          shiny::p(class="field-help","Run validation confirms selected fields and formats, then checks date formats and calendar validity. Original values remain unchanged."))
       }
     shiny::tagList(shiny::h2("Missing information"),content)
   })
@@ -88,9 +100,9 @@ workspace_date_information <- function(input,output,session,repo,current_context
     ts<-tables()
     for(i in seq_along(ts)) {
       if(ts[[i]]$status!="complete")next
-      if(identical(input[[paste0("info_structure_",i)]],"split")) {
-        values<-vapply(c("day","month","year"),function(role){v<-input[[paste0("info_",role,"_",i)]];if(is.null(v))"" else v},character(1))
-        ready<-TRUE;complete<-complete&&all(nzchar(values))&&length(unique(values))==3L
+      roles<-date_structure_roles(input[[paste0("info_structure_",i)]]);if(length(roles)) {
+        values<-vapply(roles,function(role){v<-input[[paste0("info_",role,"_",i)]];if(is.null(v))"" else v},character(1))
+        ready<-TRUE;complete<-complete&&all(nzchar(values))&&length(unique(values))==length(roles)
       } else {
         fields<-input[[paste0("info_fields_",i)]];fields<-fields[nzchar(fields)]
         if(length(fields))ready<-TRUE
@@ -112,21 +124,21 @@ workspace_date_information <- function(input,output,session,repo,current_context
       output[[paste0("info_formats_",index)]]<-shiny::renderUI({
         shiny::req(local$request)
         if(t$status!="complete")return(NULL)
-        split_saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&length(m$columns)==3L,
+        split_saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&date_mapping_structure(m)==input[[paste0("info_structure_",index)]],
           current_context()$config$validation_spec$date_mappings)
-        if(identical(input[[paste0("info_structure_",index)]],"split"))return(shiny::tagList(
-          lapply(c("day","month","year"),function(role)shiny::selectInput(ns(paste0("info_",role,"_",index)),
+        roles<-date_structure_roles(input[[paste0("info_structure_",index)]]);if(length(roles))return(shiny::tagList(
+          lapply(roles,function(role)shiny::selectInput(ns(paste0("info_",role,"_",index)),
             paste0(toupper(substr(role,1,1)),substring(role,2)," field"),c("Select a column"="",column_choices(t$schema)),
             selected=if(length(split_saved))as.character(split_saved[[1]]$columns[[role]]$position) else "")),
-          shiny::p("Declared format: separate numeric day/month/year components.")))
+          shiny::p(paste0("Declared format: numeric ",paste(roles,collapse="/")," components. Supplied precision is preserved."))))
         fields<-input[[paste0("info_fields_",index)]]
-        patterns<-date_patterns("date-patterns-1.2")$patterns
+        patterns<-date_patterns("date-patterns-1.3")$patterns
         ids<-names(Filter(function(p)p$kind!="split",patterns))
         shiny::tagList(lapply(fields[nzchar(fields)],function(position){
           j<-suppressWarnings(as.integer(position))
           if(is.na(j)||j<0L||j>=length(t$schema$headers))return(NULL)
           hint<-local$request$date_fields[[match(t$table_id,vapply(local$request$date_fields,`[[`,character(1),"table_id"))]]$fields[[j+1L]]
-          saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&length(m$columns)==1L&&m$columns$value$position==j,
+          saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&setequal(names(m$columns),"value")&&m$columns$value$position==j,
             current_context()$config$validation_spec$date_mappings)
           chosen<-if(length(saved)&&!is.null(saved[[1]]$declared_pattern))saved[[1]]$declared_pattern else hint$selected
           previous<-shiny::isolate(input[[format_id(index,j)]])
@@ -154,11 +166,11 @@ workspace_date_information <- function(input,output,session,repo,current_context
     ts<-tables();declarations<-list()
     for(i in seq_along(ts)) {
       t<-ts[[i]];if(t$status!="complete")next
-      if(identical(input[[paste0("info_structure_",i)]],"split")) {
-        cols<-vapply(c("day","month","year"),function(role){v<-input[[paste0("info_",role,"_",i)]]
-          if(is.null(v)||!grepl("^(0|[1-9][0-9]*)$",v))stop("Select each day, month and year field")
+      roles<-date_structure_roles(input[[paste0("info_structure_",i)]]);if(length(roles)) {
+        cols<-vapply(roles,function(role){v<-input[[paste0("info_",role,"_",i)]]
+          if(is.null(v)||!grepl("^(0|[1-9][0-9]*)$",v))stop(paste("Select each",paste(roles,collapse=", "),"field"))
           as.numeric(v)},numeric(1))
-        declarations[[length(declarations)+1L]]<-list(table_id=t$table_id,columns=cols,pattern_id="split-numeric")
+        declarations[[length(declarations)+1L]]<-list(table_id=t$table_id,columns=cols,pattern_id=if(length(roles)==3L)"split-numeric" else if(length(roles)==2L)"split-month-year" else "split-year")
       } else for(position in input[[paste0("info_fields_",i)]]) {
         if(!nzchar(position))next
         if(!grepl("^(0|[1-9][0-9]*)$",position))stop("Select a date field")

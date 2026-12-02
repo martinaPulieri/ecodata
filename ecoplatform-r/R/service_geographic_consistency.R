@@ -10,8 +10,9 @@ geographic_invalidate_reference <- function(reference,bad) {
 #' @param reference Explicit prepared/verified local reference; NULL reports
 #'   unavailable references while independent uncertainty checks still run.
 #' @param cancelled Cooperative cancellation function.
-#' @param max_output_rows Maximum row/group records, default 25000.
+#' @param max_output_rows Maximum row/group records, default 100000.
 #' @param expected_workspace_revision Optional displayed membership revision.
+#' @param progress Optional callback receiving batch progress messages.
 #' @return geographic-consistency-evaluation-1.0 with frozen source/configuration,
 #'   coordinate/reference/rule context and independent per-group rule coverage.
 #'   Locality mappings add independent GEO-10 coverage. No configurations,
@@ -19,14 +20,14 @@ geographic_invalidate_reference <- function(reference,bad) {
 #'   conversion, Darwin Core mapping and calendar checks remain out of scope.
 #' @export
 run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,cancelled=function()FALSE,
-  max_output_rows=25000L,expected_workspace_revision=NULL) {
+  max_output_rows=100000L,expected_workspace_revision=NULL,progress=function(message)NULL) {
   if(!is.function(cancelled))stop("cancelled must be a function")
   stopped<-FALSE
   cancel<-function(){if(stopped)return(TRUE);flag<-cancelled()
     if(!is.logical(flag)||length(flag)!=1L||is.na(flag))stop("Invalid cancellation flag")
     stopped<<-flag;flag}
   coordinates<-run_coordinate_validation(repo,version_id,config_id,cancelled=cancel,
-    max_output_rows=max_output_rows,expected_workspace_revision=expected_workspace_revision)
+    max_output_rows=max_output_rows,expected_workspace_revision=expected_workspace_revision,progress=progress)
   input<-read_validation_tables(repo,version_id,config_id,cancelled=cancel,
     expected_workspace_revision=coordinates$context$workspace_revision)
   rules<-geographic_rules()
@@ -41,6 +42,7 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
   context$context_hash<-hash_text(json_text(context))
   result<-list(contract_version="geographic-consistency-evaluation-1.0",context=context,groups=list(),calendar_validation=FALSE)
   assessment_cache<-new.env(parent=emptyenv())
+  cached<-0L
   for(cg in coordinates$groups) {
     g<-cg$mapping;t<-find_prepared_table(input,cg$table_id)
     group_rules<-rules
@@ -52,8 +54,10 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
     }
     settings<-geographic_spatial_settings(g)
     rows<-vector("list",length(cg$rows))
-    for(i in seq_along(cg$rows)) {
-      if(cancel())break
+    for(batch in validation_row_batches(length(cg$rows))) {
+     if(cancel())break
+     for(i in batch) {
+      if((i-1L)%%128L==0L&&cancel())break
       values<-list()
       for(role in intersect(c("country","country_code","environment","uncertainty","locality"),names(g$columns)))
         values[[role]]<-t$data[[g$columns[[role]]$position+1L]][[i]]
@@ -73,13 +77,18 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
           row$checks[["GEO-06"]]<-if(row$checks[["GEO-08"]]$outcome=="finding")coordinate_assessment("GEO-06","not_evaluated","invalid_coordinate_uncertainty") else
             geographic_place_assessment(coordinate,country,reference,"country",row$margin_m$country,settings$country_context)
         }
-        if("locality"%in%names(g$columns))row$checks[["GEO-10"]]<-if(row$checks[["GEO-08"]]$outcome=="finding")coordinate_assessment("GEO-10","not_evaluated","invalid_coordinate_uncertainty") else
-          geographic_place_assessment(coordinate,values$locality,reference,"locality",row$margin_m$country)
-        assign(key,row,envir=assessment_cache)
+        if("locality"%in%names(g$columns))row$checks[["GEO-10"]]<-
+          if(is.null(values$locality)||!nzchar(coordinate_trim(values$locality)))coordinate_assessment("GEO-10","not_applicable","locality_not_supplied") else
+            if(row$checks[["GEO-08"]]$outcome=="finding")coordinate_assessment("GEO-10","not_evaluated","invalid_coordinate_uncertainty") else
+              geographic_place_assessment(coordinate,values$locality,reference,"locality",row$margin_m$country)
+        if(cached<1000L){assign(key,row,envir=assessment_cache);cached<-cached+1L}
       }
       row$coordinate<-cg$rows[[i]]
       row$row_number<-i;row$row_locator<-cg$rows[[i]]$row_locator;row$table_id<-cg$table_id;row$group_id<-g$group_id
       rows[[i]]<-row
+     }
+     if(stopped)break
+     progress(paste("Geographic consistency:",max(batch),"/",length(cg$rows),"rows assessed for",g$group_id))
     }
     if(stopped)out<-coordinate_blocked_group(g,t,"cancelled","Geographic checks cancelled; partial output discarded",rules) else {
       limited<-cg$status=="completed_with_limitations"||

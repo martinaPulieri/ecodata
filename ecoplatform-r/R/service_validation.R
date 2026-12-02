@@ -14,7 +14,7 @@
 #'   changed payloads or stale/removed new submissions are rejected.
 #' @export
 submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
-  expected_workspace_revision=NULL,families=c("linkage","dates"),max_output_rows=25000L,
+  expected_workspace_revision=NULL,families=c("linkage","dates"),max_output_rows=100000L,
   reference_root=NULL,reference_manifest=NULL) {
   contract_texts(families,"families")
   if(anyDuplicated(families)||any(!families%in%c("linkage","dates","geography")))stop("Unsupported validation families")
@@ -38,9 +38,10 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
       resources=lapply(seq_len(nrow(manifest$resources)),function(i)as.list(manifest$resources[i,
         c("resource_id","sha256","original_name","size_bytes"),drop=FALSE]))))
     if("geography"%in%families)frozen$geographic_reference<-request$geographic_reference
+    if("dates"%in%families)frozen$calendar_rules<-freeze_calendar_rules()
     DBI::dbExecute(repo$con,"INSERT INTO validation_requests VALUES (?,?,?,?,?)",
       params=list(op$operation_id,json_text(request),fingerprint,json_text(frozen),hash_text(json_text(frozen))))
-    for(family in families)validation_progress_locked(repo,op$operation_id,family,"queued","Waiting for background worker")
+    for(family in c(families,if(!is.null(frozen$calendar_rules))"calendar"))validation_progress_locked(repo,op$operation_id,family,"queued","Waiting for background worker")
     op
   })
 }
@@ -78,7 +79,7 @@ cancel_validation_run <- function(repo,operation_id,actor_id) {
     DBI::dbExecute(repo$con,"INSERT OR IGNORE INTO validation_cancellations VALUES (?,?,?,?)",
       params=list(operation_id,actor_id,"Operator requested cancellation",utc_now()))
     if(run$status=="queued") {
-      for(family in unlist(run$request$families))validation_progress_locked(repo,operation_id,family,"cancelled","Cancelled before worker claim; no results saved")
+      for(family in validation_run_families(run))validation_progress_locked(repo,operation_id,family,"cancelled","Cancelled before worker claim; no results saved")
       record_operation_event_locked(repo,operation_id,"cancelled",actor_id,"Cancelled before worker claim")
     }
     invisible(run)
@@ -109,7 +110,7 @@ recover_validation_run <- function(repo,operation_id,actor_id) {
     if(!run$status%in%c("queued","running"))return(invisible(run))
     if(!nrow(run$claim))stop("Unclaimed queued work can be cancelled")
     if(validation_claim_alive(run$claim))stop("Validation worker is still active")
-    for(family in unlist(run$request$families))validation_progress_locked(repo,operation_id,family,"interrupted","Stopped worker; no partial scientific output accepted")
+    for(family in validation_run_families(run))validation_progress_locked(repo,operation_id,family,"interrupted","Stopped worker; no partial scientific output accepted")
     record_operation_event_locked(repo,operation_id,"interrupted",actor_id,"Worker PID/birth-time no longer exists; no partial result accepted")
   })
   get_validation_run(repo,operation_id)
@@ -135,6 +136,7 @@ validation_progress <- function(repo,operation_id,token,family,status,message) w
 })
 
 invalidate_validation_family <- function(result,family,bad) {
+  if(family=="calendar")return(invalidate_calendar_sources(result,bad))
   if(family=="geography") {
     for(i in seq_along(result$mappings))if(result$mappings[[i]]$resource_id%in%bad) {
       m<-result$mappings[[i]];m$rows<-list();m$population_count<-NULL;m$status<-"unreadable"
@@ -191,17 +193,28 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
       families[[family]]<-tryCatch({
         if(family=="geography")run_geography_family(repo,f,run$request$limits,cancelled,
           function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else {
-          fn<-if(family=="dates")run_date_validation else run_linkage_validation
-          fn(repo,f$version_id,f$config_id,cancelled=cancelled,max_output_rows=run$request$limits$max_output_rows,
-            expected_workspace_revision=f$workspace_revision)
+          args<-list(repo=repo,version_id=f$version_id,config_id=f$config_id,cancelled=cancelled,
+            max_output_rows=run$request$limits$max_output_rows,expected_workspace_revision=f$workspace_revision)
+          if(family=="dates")args$progress<-function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)
+          do.call(if(family=="dates")run_date_validation else run_linkage_validation,args)
         }
       },error=function(e)list(status="failed",error=conditionMessage(e),mappings=list()))
       validation_progress(repo,operation_id,worker_token,family,families[[family]]$status,
         if(families[[family]]$status=="failed")families[[family]]$error else
           if(family=="geography")families[[family]]$reason else "Family finished; see coverage and saved classifications")
+      if(family=="dates"&&!is.null(f$calendar_rules)&&!cancelled()) {
+        validation_progress(repo,operation_id,worker_token,"calendar","running","Checking calendar components after confirmed format matching")
+        families$calendar<-tryCatch(saved_calendar_evaluation(families$dates,f$calendar_rules,cancelled,
+          function(message)validation_progress(repo,operation_id,worker_token,"calendar","running",message)),
+          ecodata_read_cancelled=function(e)list(status="cancelled",mappings=list(),reason=conditionMessage(e)),
+          error=function(e)list(status="failed",error=conditionMessage(e),rules=f$calendar_rules,mappings=list()))
+        validation_progress(repo,operation_id,worker_token,"calendar",families$calendar$status,
+          if(families$calendar$status=="failed")families$calendar$error else "Calendar family finished; results pending atomic commit")
+      }
     }
     if(cancelled()||any(vapply(families,function(x)x$status=="cancelled",logical(1)))) {
-      families<-stats::setNames(lapply(run$request$families,function(x)list(status="cancelled",mappings=list(),reason="Cancelled; partial classifications discarded")),unlist(run$request$families))
+      enabled<-validation_run_families(run)
+      families<-stats::setNames(lapply(enabled,function(x)list(status="cancelled",mappings=list(),reason="Cancelled; partial classifications discarded")),enabled)
       status<-"cancelled"
     } else {
       verified<-verify_input(repo,f$version_id)$resources
@@ -209,9 +222,10 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
       for(family in names(families))families[[family]]<-invalidate_validation_family(families[[family]],family,bad)
       status<-validation_overall_status(families)
     }
-    result<-contract_copy(list(contract_version="validation-run-1.0",operation_id=operation_id,
+    result<-contract_copy(list(contract_version=if(is.null(f$calendar_rules))"validation-run-1.0" else "validation-run-1.1",operation_id=operation_id,
       version_id=f$version_id,config_id=f$config_id,config_hash=f$config_hash,frozen_hash=run$frozen_hash,
-      status=status,calendar_validation=FALSE,families=families))
+      status=status,calendar_validation=!is.null(f$calendar_rules),families=families))
+    validation_progress(repo,operation_id,worker_token,"run","running","Preparing and saving result batches; final integrity checks pending")
     persist_validation_result(repo,operation_id,worker_token,result)
     list(operation_id=operation_id,status=get_validation_run(repo,operation_id)$status)
   },error=function(e){
@@ -219,7 +233,7 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
     try(with_write(repo$con,function(){
       run<-get_validation_run(repo,operation_id)
       if(validation_worker_owned(run,worker_token)) {
-        for(family in unlist(run$request$families))validation_progress_locked(repo,operation_id,family,"failed",paste("No final result committed:",message))
+        for(family in validation_run_families(run))validation_progress_locked(repo,operation_id,family,"failed",paste("No final result committed:",message))
         validation_progress_locked(repo,operation_id,"run","failed",message)
         record_operation_event_locked(repo,operation_id,"failed","validation-worker",message)
       }
@@ -237,7 +251,7 @@ validation_workers <- new.env(parent=emptyenv())
 fail_unclaimed_validation_run <- function(repo,operation_id,reason) with_write(repo$con,function(){
   run<-get_validation_run(repo,operation_id)
   if(run$status!="queued"||nrow(run$claim))return(FALSE)
-  for(family in unlist(run$request$families))validation_progress_locked(repo,operation_id,family,"failed",reason)
+  for(family in validation_run_families(run))validation_progress_locked(repo,operation_id,family,"failed",reason)
   record_operation_event_locked(repo,operation_id,"failed","validation-launcher",reason)
   TRUE
 })

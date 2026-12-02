@@ -1,0 +1,22 @@
+calendar_workflow_fixture<-function(repo) {
+  text<-paste(c(
+    "id,date,day,month,year,month_year,year_only,timestamp,interval,two_digit",
+    "a,30/02/2020,30,02,2020,2020-02,0001,2020-02-30T12:00:00,2020-02-29/2020-02-30,29/02/00",
+    "b,29/02/2000,29,02,2000,2000-02,2000,2000-02-29T12:00:00,2000-03-02/2000-03-01,29/02/20",
+    "c,2020-02-29,,02,2020,2020-13,0000,2020-02-29T99:99:99,2020-02-29/2020-03-01,2020",
+    "d,,,,,,,,,"),collapse="\n")
+  f<-full_fixture(repo,write_fixture(paste0(text,"\n")))
+  req<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  table_id<-req$preparation$tables[[1]]$table_id
+  groups<-list(
+    list(columns=c(value=1),pattern_id="dmy-slash",want=c("impossible_date","valid_date","format_mismatch","missing")),
+    list(columns=c(day=2,month=3,year=4),pattern_id="split-numeric",want=c("impossible_date","valid_date","incomplete","missing")),
+    list(columns=c(month=3,year=4),pattern_id="split-month-year",want=c(rep("valid_month_year",3),"missing")),
+    list(columns=c(year=6),pattern_id="split-year",want=c("valid_year","valid_year","impossible_date","missing")),
+    list(columns=c(value=5),pattern_id="year-month",want=c("valid_month_year","valid_month_year","impossible_date","missing")),
+    list(columns=c(value=7),pattern_id="timestamp-no-zone",want=c("impossible_date","valid_date_component","valid_date_component","missing")),
+    list(columns=c(value=8),pattern_id="ymd-interval",want=c("impossible_date","valid_date_components","valid_date_components","missing")),
+    list(columns=c(value=9),pattern_id="dmy-slash-yy",want=c("not_fully_assessable","not_fully_assessable","format_mismatch","missing")))
+  f$cfg<-save_date_declarations(repo,req,lapply(groups,function(g)c(list(table_id=table_id),g[c("columns","pattern_id")])),"tester")
+  f$groups<-groups;f
+}

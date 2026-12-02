@@ -12,7 +12,7 @@ submit_validation_run(
   request_id,
   expected_workspace_revision = NULL,
   families = c("linkage", "dates"),
-  max_output_rows = 25000L,
+  max_output_rows = 100000L,
   reference_root = NULL,
   reference_manifest = NULL
 )

@@ -5,7 +5,7 @@ date_pattern_match <- function(values, pattern) {
   digits <- function(width) paste0("[0-9]{", paste(unlist(width), collapse = ","), "}")
   full <- function(expression, value) grepl(paste0("\\A", expression, "\\z"), value, perl = TRUE)
   kind <- pattern$kind
-  if (kind == "split") return(all(vapply(names(values), function(role)
+  if (kind == "split") return(setequal(names(values), names(pattern$widths)) && all(vapply(names(values), function(role)
     full(digits(pattern$widths[[role]]), values[[role]]), logical(1))))
   value <- values$value
   if (kind == "single") {
@@ -24,7 +24,7 @@ date_pattern_match <- function(values, pattern) {
 classify_date_values <- function(values, mapping, spec) {
   blanks <- vapply(values, blank_contract_value, logical(1))
   if (all(blanks)) return(list(status = "missing", candidates = character()))
-  split <- length(values) == 3L
+  split <- !setequal(names(values), "value")
   if (split && any(blanks)) return(list(status = "incomplete", candidates = character()))
   candidates <- Filter(function(id) {
     if (!is.null(mapping$declared_pattern) && id != mapping$declared_pattern) return(FALSE)
@@ -94,25 +94,30 @@ date_blocked <- function(input, prerequisite, status, reason, limits, context = 
     rows = rows, summary = summary, pattern_counts = list(), checks = list())
 }
 
-evaluate_date_mapping <- function(input, prerequisite, limits, cancelled) {
+evaluate_date_mapping <- function(input, prerequisite, limits, cancelled, progress=function(message)NULL) {
   mapping <- prerequisite$mapping
   context <- if (is.null(mapping)) NULL else date_execution_context(input, mapping)
   blocked <- function(status, reason) date_blocked(input, prerequisite, status, reason, limits, context, cancelled)
   tryCatch({
     if (cancelled()) return(blocked("cancelled", "Date recognition cancelled; partial results discarded"))
     if (is.null(mapping) || prerequisite$status != "ready") return(blocked("not_evaluated", prerequisite$reason))
-    rules <- c("TMP-00", if (length(mapping$columns) == 3L) "TMP-03" else c("TMP-01", "TMP-02"), "TMP-08")
+    rules <- c("TMP-00", if (!setequal(names(mapping$columns), "value")) "TMP-03" else c("TMP-01", "TMP-02"), "TMP-08")
     disabled <- setdiff(rules, unlist(context$validation_spec$enabled_rules))
     if (length(disabled)) return(blocked("not_evaluated", paste("Disabled mandatory date rules:", paste(disabled, collapse = ", "))))
     table <- find_prepared_table(input, mapping$table$table_id)
     n <- table$population_count
     if (n > limits$max_output_rows) return(blocked("limited", "Whole-run date output row quota exceeded; no partial mapping results retained"))
-    rows <- lapply(seq_len(n), function(i) {
-      if ((i - 1L) %% 128L == 0L) poll_linkage_cancellation(cancelled)
-      values <- date_row_values(table, mapping, i)
-      match <- classify_date_values(values, mapping, context$validation_spec)
-      date_result_from_validated(context, mapping$mapping_id, i, values, match$status, match$candidates)
-    })
+    rows <- vector("list",n)
+    for(batch in validation_row_batches(n)) {
+      poll_linkage_cancellation(cancelled)
+      rows[batch] <- lapply(batch, function(i) {
+        if ((i - 1L) %% 128L == 0L) poll_linkage_cancellation(cancelled)
+        values <- date_row_values(table, mapping, i)
+        match <- classify_date_values(values, mapping, context$validation_spec)
+        date_result_from_validated(context, mapping$mapping_id, i, values, match$status, match$candidates)
+      })
+      progress(paste("Dates:",max(batch),"/",n,"rows assessed for",mapping$mapping_id))
+    }
     summary <- summarise_date_results(context, mapping$mapping_id, rows, n, cancelled)
     ids <- as.character(unlist(context$validation_spec$enabled_patterns))
     counts <- stats::setNames(as.list(integer(length(ids))), ids)
@@ -130,7 +135,7 @@ evaluate_date_mapping <- function(input, prerequisite, limits, cancelled) {
 }
 
 evaluate_date_preparation <- function(input, mapping_id = NULL, cancelled = function() FALSE,
-  limits = list(max_output_rows = 25000L)) {
+  limits = list(max_output_rows = 100000L), progress=function(message)NULL) {
   if (!identical(input$contract_version, "validation-preparation-1.0")) stop("Unsupported validation preparation")
   prerequisites <- assess_validation_prerequisites(input)
   selected <- prerequisites$dates
@@ -159,10 +164,11 @@ evaluate_date_preparation <- function(input, mapping_id = NULL, cancelled = func
       p$eligible_rows <- 0L
     }
     selected[[i]] <- p
-    mappings[[i]] <- evaluate_date_mapping(input, p, remaining, cancelled)
+    mappings[[i]] <- evaluate_date_mapping(input, p, remaining, cancelled, progress)
     remaining$max_output_rows <- remaining$max_output_rows - length(mappings[[i]]$rows)
   }
-  finish_date_evaluation(list(contract_version = "date-evaluation-1.0", engine_version = "lexical-dates-1.1",
+  finish_date_evaluation(list(contract_version = "date-evaluation-1.0", engine_version =
+    if(identical(input$configuration$validation_spec$patterns$version,"date-patterns-1.3")) "lexical-dates-1.2" else "lexical-dates-1.1",
     calendar_validation = FALSE, value_conversion = FALSE, version_id = input$version_id,
     config_id = input$config_id, config_hash = input$config_hash, requested_mapping_id = mapping_id,
     rules_source = if (is.null(input$configuration$validation_spec)) "application_defaults" else "configuration",

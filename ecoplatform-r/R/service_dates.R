@@ -10,7 +10,8 @@
 #' @param mapping_id Optional exact saved, suggested or descriptor mapping ID.
 #' @param cancelled Cooperative function returning one nonmissing logical flag.
 #' @param max_output_rows Maximum emitted row records across all date mappings
-#'   (default 25000). Over-budget mappings have explicit unevaluated coverage.
+#'   (default 100000). Over-budget mappings have explicit unevaluated coverage.
+#' @param progress Optional callback receiving batch progress messages.
 #' @param expected_workspace_revision Optional displayed lifecycle revision.
 #' @return date-evaluation-1.0 containing independent per-mapping rows, status
 #'   and pattern counts, coverage/checks and frozen contexts. Unknown populations
@@ -19,7 +20,8 @@
 #'   selections raise errors; unreadable resources remain scoped limitations.
 #' @export
 run_date_validation <- function(repo, version_id, config_id, mapping_id = NULL,
-  cancelled = function() FALSE, max_output_rows = 25000L, expected_workspace_revision = NULL) {
+  cancelled = function() FALSE, max_output_rows = 100000L, expected_workspace_revision = NULL,
+  progress = function(message) NULL) {
   if (!is.function(cancelled)) stop("cancelled must be a function")
   cancellation_requested <- FALSE
   cancel <- function() {
@@ -32,7 +34,7 @@ run_date_validation <- function(repo, version_id, config_id, mapping_id = NULL,
   limits <- list(max_output_rows = integer_bound(max_output_rows, "max_output_rows", 1000000L))
   input <- read_validation_tables(repo, version_id, config_id, cancelled = cancel,
     expected_workspace_revision = expected_workspace_revision)
-  output <- evaluate_date_preparation(input, mapping_id, cancel, limits)
+  output <- evaluate_date_preparation(input, mapping_id, cancel, limits, progress)
   # A resource modified during execution must not leave stale classifications.
   after <- verify_input(repo, version_id)$resources
   bad <- union(after$resource_id[is.na(after$ok) | !after$ok],

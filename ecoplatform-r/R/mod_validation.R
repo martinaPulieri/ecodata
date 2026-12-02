@@ -3,6 +3,7 @@
 workspace_validation <- function(input,output,session,repo,current_context,state,tell,attempt) {
   ns<-session$ns
   local<-shiny::reactiveValues(form=NULL,submitted_key=NULL,active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL,families_seen=FALSE)
+  calendar<-workspace_calendar_results(input,output,session,repo,local)
   shiny::observeEvent(input$validation_families,{
     if(length(input$validation_families))local$families_seen<-TRUE
   },ignoreNULL=FALSE)
@@ -106,7 +107,7 @@ workspace_validation <- function(input,output,session,repo,current_context,state
       shiny::p(paste("Selected revision",ctx$config$revision,"\u2014 all files in this source version.")),
       shiny::p("Selected checks run independently in the background. Geographic checks include coordinate form, ranges, country and declared environment consistency."),
       shiny::p(paste(length(geographic_groups(ctx$config)),"saved geographic group(s). Review any stale or missing declarations before running.")),
-      shiny::div(class="alert alert-info","Mappings require a usable descriptor or explicit approval. Review suggestions under Missing information. Recognised date patterns are not calendar-validity checks."),
+      shiny::div(class="alert alert-info","Review field assignments and confirm date formats under Missing information. Date format matching and calendar validity are saved separately under Results for this run's exact configuration and calendar policy."),
       shiny::div(class="action-row",
         if(ctx$workspace_state=="active"&&!is.null(form))validation_bound_button(ns,"validation_run",
           if(pending)"Validation in progress" else "Run validation",list(token=ctx$token,request_id=form$request_id),pending||nrow(legacy)>0L,"btn-primary"),
@@ -124,7 +125,8 @@ workspace_validation <- function(input,output,session,repo,current_context,state
           validation_bound_button(ns,"validation_cancel","Cancel run",list(token=ctx$token,operation_id=run$operation_id),run$cancel_requested,"btn-outline-danger"),
           if(nrow(run$claim)&&!validation_claim_alive(run$claim))validation_bound_button(ns,"validation_recover","Recover stopped run",list(token=ctx$token,operation_id=run$operation_id),FALSE,"btn-outline-secondary")),
         if(run$status%in%c("failed","interrupted"))shiny::div(class="alert alert-warning",utils::tail(run$events$reason,1)),
-        shiny::p("Completed describes execution. Findings and unevaluated rows still require interpretation.")))
+        shiny::p("Completed describes execution. Findings and unevaluated rows still require interpretation."),
+        shiny::p(class="field-help","Validation processes rows in batches. The default budget is 100,000 result rows per check family. Country and locality comparisons are skipped when the corresponding information is not supplied.")))
   })
   output$validation_progress<-shiny::renderTable({
     run<-local$active_run
@@ -133,8 +135,8 @@ workspace_validation <- function(input,output,session,repo,current_context,state
     p<-p[!duplicated(p$family,fromLast=TRUE),,drop=FALSE]
     data.frame(Check=validation_family_label(p$family),State=validation_status_label(p$status),Detail=p$message)
   },striped=TRUE,rownames=FALSE)
-  results<-workspace_validation_results(input,output,session,repo,current_context,local)
-  list(local=local,refresh=refresh,details=results$details,summary=results$summary)
+  results<-workspace_validation_results(input,output,session,repo,current_context,local,calendar)
+  list(local=local,refresh=refresh,details=results$details,summary=results$summary,calendar=calendar)
 }
 
 # Unknown duration: show real activity/stages rather than a fabricated percentage.
@@ -162,6 +164,6 @@ validation_status_label<-function(x) {
   result<-unname(labels[x]); result[is.na(result)]<-x[is.na(result)];result
 }
 validation_family_label<-function(x) {
-  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",geography="Coordinates and geography",run="Run")
+  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",run="Run")
   result<-unname(labels[x]);result[is.na(result)]<-x[is.na(result)];result
 }

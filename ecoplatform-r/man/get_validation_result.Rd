@@ -12,7 +12,7 @@ get_validation_result(repo, operation_id)
 \item{operation_id}{Exact validation operation ID.}
 }
 \value{
-Full validation-run-1.0 payload, or NULL before atomic finalisation.
+Full versioned validation-run payload, or NULL before atomic finalisation.
   Historical retrieval does not require an active input or unchanged parser.
 }
 \description{

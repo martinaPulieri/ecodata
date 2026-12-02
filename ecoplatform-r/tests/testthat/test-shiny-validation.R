@@ -21,7 +21,7 @@ test_that("Shiny runs the exact source selection and reads saved paginated resul
       expect_match(output$validation_details,"03/04/2020")
       expect_match(output$history_table,"Validation")
       expect_match(output$validation_summary$html,"Recognised")
-      expect_match(output$validation_summary$html,"not calendar")
+      expect_match(output$validation_summary$html,"separate assessments")
       expect_equal(nrow(list_configurations(repo,f$v$version_id)),1)
     })
   },start_validation_worker=launch,.package="ecodata")

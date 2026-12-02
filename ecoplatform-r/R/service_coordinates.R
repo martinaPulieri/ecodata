@@ -37,12 +37,13 @@ coordinate_group_prerequisite <- function(input,g,t) {
 #' @param cancelled Cooperative function returning one nonmissing logical flag.
 #' @param max_output_rows Maximum row/group records across all groups, at most one million.
 #' @param expected_workspace_revision Optional displayed membership revision.
+#' @param progress Optional callback receiving batch progress messages.
 #' @return Frozen coordinate-evaluation-1.0 context and independently assessed
 #'   groups, per-rule outcomes and coverage. No operations or results are saved.
 #'   No spatial overlays, uncertainty assessment or calendar checks are run.
 #' @export
 run_coordinate_validation <- function(repo,version_id,config_id,cancelled=function()FALSE,
-  max_output_rows=25000L,expected_workspace_revision=NULL) {
+  max_output_rows=100000L,expected_workspace_revision=NULL,progress=function(message)NULL) {
   if(!is.function(cancelled))stop("cancelled must be a function")
   stopped<-FALSE
   cancel<-function(){if(stopped)return(TRUE);flag<-cancelled()
@@ -67,15 +68,28 @@ run_coordinate_validation <- function(repo,version_id,config_id,cancelled=functi
     if(is.null(result)) {
       rows<-vector("list",t$population_count)
       markers<-coordinate_markers(if(is.null(g$missing_markers))list() else g$missing_markers)
-      for(i in seq_len(t$population_count)) {
-        if(cancel())break
+      assessment_cache<-new.env(parent=emptyenv())
+      cached<-0L
+      for(batch in validation_row_batches(t$population_count)) {
+       if(cancel())break
+       for(i in batch) {
+        if((i-1L)%%128L==0L&&cancel())break
         value<-function(role)t$data[[g$columns[[role]]$position+1L]][[i]]
         crs<-switch(g$crs$mode,unknown=NULL,table=g$crs$value,column=value("crs"))
-        record<-if(all(c("x","y")%in%names(g$columns)))projected_coordinate_assessment(value("x"),value("y"),crs,t$parser$decimal_mark,markers) else
-          coordinate_pair_assessment(value("latitude"),value("longitude"),crs,t$parser$decimal_mark,markers,rules)
+        projected<-all(c("x","y")%in%names(g$columns))
+        pair<-if(projected)list(x=value("x"),y=value("y")) else list(latitude=value("latitude"),longitude=value("longitude"))
+        key<-hash_text(json_text(list(pair=pair,crs=crs)))
+        if(exists(key,envir=assessment_cache,inherits=FALSE))record<-get(key,envir=assessment_cache) else {
+          record<-if(projected)projected_coordinate_assessment(pair$x,pair$y,crs,t$parser$decimal_mark,markers) else
+            coordinate_pair_assessment(pair$latitude,pair$longitude,crs,t$parser$decimal_mark,markers,rules)
+          if(cached<1000L){assign(key,record,envir=assessment_cache);cached<-cached+1L}
+        }
         record$row_number<-i;record$row_locator<-row_locator(t$table_id,i)
         record$table_id<-t$table_id;record$group_id<-g$group_id
         rows[[i]]<-record
+       }
+       if(stopped)break
+       progress(paste("Coordinates:",max(batch),"/",t$population_count,"rows assessed for",g$group_id))
       }
       if(stopped)result<-coordinate_blocked_group(g,t,"cancelled","Coordinate checks cancelled; partial output discarded",rules) else {
         limited<-any(vapply(rows,function(r)any(vapply(r$checks,function(c)c$outcome=="not_evaluated",logical(1))),logical(1)))

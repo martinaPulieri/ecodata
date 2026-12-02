@@ -82,7 +82,7 @@ new_check_result <- function(context, rule_id, table_ids, applicability, executi
 #' @param context Frozen validation context.
 #' @param mapping_id Date mapping identifier in that context.
 #' @param row_number One-based logical data-row number, excluding headers.
-#' @param original_values Named character vector/list (value or day/month/year).
+#' @param original_values Named character vector/list (value, year, month/year, or day/month/year).
 #'   Values must be decoded text, including literal NA, whitespace and leading zeros.
 #' @param status recognised, ambiguous, unrecognised, missing, incomplete or not_evaluated.
 #' @param candidates Character vector of enabled pattern IDs. A unique match
@@ -106,14 +106,14 @@ date_result_from_validated <- function(context, mapping_id, row_number, original
   candidates = character(), missing_components = NULL, reason = "") {
   mapping <- mapped_contract(context, mapping_id, "date")
   status <- contract_enum(status, unlist(context$validation_spec$rules$snapshot$date_statuses), "status")
-  split <- length(mapping$columns) == 3L
+  split <- !setequal(names(mapping$columns), "value")
   if (!mapping$confirmed && status != "not_evaluated") stop("Mapping must be confirmed before classification")
   values <- as.list(original_values)
   if (is.null(names(values)) || anyDuplicated(names(values)) || !setequal(names(values), names(mapping$columns))) stop("Original values must bind the mapped component roles")
   lapply(values, function(value) scalar_text(value, "original text", empty = TRUE))
   blanks <- names(values)[vapply(values, blank_contract_value, logical(1))]
   if (status == "missing" && length(blanks) != length(values)) stop("missing requires only empty/whitespace values")
-  if (status == "incomplete" && (!split || !length(blanks) || length(blanks) == 3L)) stop("incomplete requires one or two missing split components")
+  if (status == "incomplete" && (!split || !length(blanks) || length(blanks) == length(values))) stop("incomplete requires some but not all selected components to be missing")
   if (status %in% c("recognised", "ambiguous", "unrecognised") && length(blanks)) stop("Nonmissing classification contains missing components")
   if (split && status == "ambiguous") stop("Named split components cannot have ambiguous order")
   expected_missing <- if (split && status %in% c("missing", "incomplete")) blanks else character()
@@ -126,11 +126,11 @@ date_result_from_validated <- function(context, mapping_id, row_number, original
       (status == "ambiguous" && length(candidates) < 2L) ||
       (!status %in% c("recognised", "ambiguous") && length(candidates))) stop("Invalid candidate cardinality for date status")
   patterns <- lapply(candidates, function(id) context$validation_spec$patterns$snapshot$patterns[[id]])
-  if (length(patterns) && any(vapply(patterns, function(x) identical(x$kind, "split"), logical(1)) != split)) stop("Candidate pattern kind disagrees with mapped components")
+  if (length(patterns) && any(vapply(patterns, function(x) identical(x$kind, "split") != split || (split && !setequal(names(x$widths), names(values))), logical(1)))) stop("Candidate pattern kind disagrees with mapped components")
   scalar_text(reason, "reason", empty = TRUE)
   if (status == "not_evaluated") scalar_text(reason, "reason")
   rule <- if (status == "not_evaluated") "TMP-00" else if (split) "TMP-03" else if (status == "missing") "TMP-01" else "TMP-02"
-  seal_result(c(result_base_from_validated(context, rule, "date"), list(mapping_id = mapping_id,
+  seal_result(c(result_base_from_validated(context, rule, "date"), if (split && length(values) < 3L) list(date_precision = if ("month" %in% names(values)) "month" else "year"), list(mapping_id = mapping_id,
     table_id = mapping$table$table_id, row_number = row_number,
     row_locator = row_locator(mapping$table$table_id, row_number), mapping = mapping,
     date_role = mapping$date_role, original_values = values, observed_widths = lapply(values, nchar),
