@@ -71,6 +71,7 @@ test_that("one Run action registers geographic drafts without evidence fields or
       expect_false(grepl("CRS evidence|Field confirmation evidence|Exact source category",html))
       expect_false(grepl("Save geographic|I confirm these geographic",output$geographic_table_form$html))
       expect_false(grepl("Only the date field",output$date_information_panel$html,fixed=TRUE))
+      session$setInputs(info_structure_1="none")
       session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       runs<-list_validation_runs(repo)
       expect_equal(nrow(runs),1)

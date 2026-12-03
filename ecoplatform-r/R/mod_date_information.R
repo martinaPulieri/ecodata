@@ -68,7 +68,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
         shiny::p("Return to Data and configuration, correct the reading settings and select Next again.")) else
       if(is.null(local$request))shiny::p("Save and generate a preview under Data and configuration, then select Next to check missing information.") else {
         ts<-tables()
-        shiny::tagList(shiny::p(class="muted","Information check complete. Select date columns and confirm their formats."),
+        shiny::tagList(shiny::p(class="muted","Information check complete. Select date columns and their formats."),
           shiny::h3("Required information"),shiny::tags$ul(class="date-requirements",lapply(seq_along(ts),function(i){
             t<-ts[[i]];label<-if(is.null(t$member))ctx$resource$original_name else t$member
             if(t$status!="complete")return(shiny::tags$li(shiny::strong(label),shiny::p(t$reason),
@@ -76,16 +76,21 @@ workspace_date_information <- function(input,output,session,repo,current_context
             saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings)
             selected<-unlist(lapply(saved,function(m)if(setequal(names(m$columns),"value"))as.character(m$columns$value$position) else NULL),use.names=FALSE)
             split_saved<-Filter(function(m)!setequal(names(m$columns),"value"),saved)
+            hints<-local$request$date_fields[[match(t$table_id,vapply(local$request$date_fields,`[[`,character(1),"table_id"))]]
+            suggestions<-hints$suggestions
             shiny::tags$li(shiny::strong(label),
-              shiny::selectInput(ns(paste0("info_structure_",i)),"Date structure",c("Single field(s)"="single","Separate day, month and year"="split","Separate month and year"="split-month-year","Year only"="split-year"),
+              if(date_mapping_ui_conflict(ctx$config,t$table_id))shiny::p(class="alert alert-warning",
+                "Multiple saved date groups cannot be edited together in this form. Running an incomplete replacement is blocked to preserve the saved groups."),
+              if(length(saved))shiny::p(class="field-help",paste("Previously saved date columns and formats loaded from revision",ctx$config$revision,". Review the selections before running validation.")),
+              shiny::selectInput(ns(paste0("info_structure_",i)),"Date structure",c("No date fields"="none","Single field(s)"="single","Separate day, month and year"="split","Separate month and year"="split-month-year","Year only"="split-year"),
                 selected=if(length(split_saved)&&!length(selected))date_mapping_structure(split_saved[[1]]) else "single"),
               shiny::conditionalPanel(sprintf("input['%s'] === 'single'",ns(paste0("info_structure_",i))),
-                shiny::selectInput(ns(paste0("info_fields_",i)),"Date field",c("Select column(s)"="",column_choices(t$schema)),selected=selected,multiple=TRUE)),
+                shiny::selectInput(ns(paste0("info_fields_",i)),"Date field",c(list("Select column(s)"=""),ranked_date_column_choices(t$schema,suggestions)),selected=selected,multiple=TRUE)),
               shiny::uiOutput(ns(paste0("info_formats_",i))))
           })),
           if(length(Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,local$request$questions)))
             shiny::tags$details(shiny::tags$summary("Other reading or relationship information"),shiny::uiOutput(ns("clarification_panel"))),
-          shiny::p(class="field-help","Run validation confirms selected fields and formats, then checks date formats and calendar validity. Original values remain unchanged."))
+          shiny::p(class="field-help","Select the required date columns and format, or choose No date fields. Run validation saves these choices and checks date formats and calendar validity. Original values remain unchanged."))
       }
     shiny::tagList(shiny::h2("Missing information"),content)
   })
@@ -96,22 +101,8 @@ workspace_date_information <- function(input,output,session,repo,current_context
         input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
       return()
     }
-    ready<-FALSE;complete<-TRUE
-    ts<-tables()
-    for(i in seq_along(ts)) {
-      if(ts[[i]]$status!="complete")next
-      roles<-date_structure_roles(input[[paste0("info_structure_",i)]]);if(length(roles)) {
-        values<-vapply(roles,function(role){v<-input[[paste0("info_",role,"_",i)]];if(is.null(v))"" else v},character(1))
-        ready<-TRUE;complete<-complete&&all(nzchar(values))&&length(unique(values))==length(roles)
-      } else {
-        fields<-input[[paste0("info_fields_",i)]];fields<-fields[nzchar(fields)]
-        if(length(fields))ready<-TRUE
-        for(j in fields){p<-input[[format_id(i,j)]];complete<-complete&&!is.null(p)&&nzchar(p)}
-      }
-    }
-    if(is.function(state$geography_collect))ready<-ready||isTRUE(state$geography_collect(FALSE)$ready)
     session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=TRUE,
-      disabled=!ready||!complete||local$submitted||ctx$workspace_state!="active",
+      disabled=local$submitted||ctx$workspace_state!="active",
       input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
   })
   # Register dependent format outputs once per prepared table. Format changes do
@@ -120,17 +111,35 @@ workspace_date_information <- function(input,output,session,repo,current_context
     if(is.null(local$request))return()
     ts<-tables()
     for(i in seq_along(ts))local({
-      index<-i;t<-ts[[i]]
+      index<-i;t<-ts[[i]];last_structure<-NULL
       output[[paste0("info_formats_",index)]]<-shiny::renderUI({
         shiny::req(local$request)
         if(t$status!="complete")return(NULL)
         split_saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&date_mapping_structure(m)==input[[paste0("info_structure_",index)]],
           current_context()$config$validation_spec$date_mappings)
-        roles<-date_structure_roles(input[[paste0("info_structure_",index)]]);if(length(roles))return(shiny::tagList(
-          lapply(roles,function(role)shiny::selectInput(ns(paste0("info_",role,"_",index)),
-            paste0(toupper(substr(role,1,1)),substring(role,2)," field"),c("Select a column"="",column_choices(t$schema)),
-            selected=if(length(split_saved))as.character(split_saved[[1]]$columns[[role]]$position) else "")),
-          shiny::p(paste0("Declared format: numeric ",paste(roles,collapse="/")," components. Supplied precision is preserved."))))
+        structure<-input[[paste0("info_structure_",index)]]
+        roles<-date_structure_roles(structure)
+        if(identical(structure,"none"))return(NULL)
+        hints<-local$request$date_fields[[match(t$table_id,vapply(local$request$date_fields,`[[`,character(1),"table_id"))]]
+        if(length(roles)) {
+          selected<-stats::setNames(lapply(roles,function(role){
+            previous<-shiny::isolate(input[[paste0("info_",role,"_",index)]])
+            if(identical(last_structure,structure)&&!is.null(previous))return(previous)
+            if(length(split_saved))as.character(split_saved[[1]]$columns[[role]]$position) else ""
+          }),roles)
+          pattern<-switch(structure,split="split-numeric",`split-month-year`="split-month-year",`split-year`="split-year")
+          previous<-shiny::isolate(input[[format_id(index,"components")]])
+          chosen<-if(length(split_saved))split_saved[[1]]$declared_pattern else ""
+          if(!is.null(previous)&&previous%in%c("",pattern)&&identical(last_structure,structure))chosen<-previous
+          last_structure<<-structure
+          return(shiny::tagList(
+            lapply(roles,function(role)shiny::selectInput(ns(paste0("info_",role,"_",index)),
+              paste0(toupper(substr(role,1,1)),substring(role,2)," field"),
+              c(list("Select a column"=""),ranked_component_column_choices(t$schema,hints,structure,role)),selected=selected[[role]])),
+            shiny::selectInput(ns(format_id(index,"components")),"Date format",
+              c("Choose a format"="",stats::setNames(pattern,date_patterns("date-patterns-1.3")$patterns[[pattern]]$format)),selected=chosen)))
+        }
+        last_structure<<-structure
         fields<-input[[paste0("info_fields_",index)]]
         patterns<-date_patterns("date-patterns-1.3")$patterns
         ids<-names(Filter(function(p)p$kind!="split",patterns))
@@ -140,13 +149,13 @@ workspace_date_information <- function(input,output,session,repo,current_context
           hint<-local$request$date_fields[[match(t$table_id,vapply(local$request$date_fields,`[[`,character(1),"table_id"))]]$fields[[j+1L]]
           saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&setequal(names(m$columns),"value")&&m$columns$value$position==j,
             current_context()$config$validation_spec$date_mappings)
-          chosen<-if(length(saved)&&!is.null(saved[[1]]$declared_pattern))saved[[1]]$declared_pattern else hint$selected
+          chosen<-if(length(saved)&&!is.null(saved[[1]]$declared_pattern))saved[[1]]$declared_pattern else ""
           previous<-shiny::isolate(input[[format_id(index,j)]])
           if(!is.null(previous)&&previous%in%c("",ids))chosen<-previous
           shiny::tagList(shiny::selectInput(ns(format_id(index,j)),paste("Date format:",t$schema$headers[[j+1L]]),
-            c("Choose a format"="",stats::setNames(ids,vapply(patterns[ids],`[[`,character(1),"format"))),selected=if(is.null(chosen))"" else chosen),
+            c(list("Choose a format"=""),ranked_date_format_choices(hint,patterns,ids)),selected=if(is.null(chosen))"" else chosen),
             shiny::p(class="field-help",if(is.null(hint$selected))hint$reason else
-              paste("Detected format:",patterns[[hint$selected]]$format,".",hint$reason)),
+              paste("Suggested format:",patterns[[hint$selected]]$format,".",hint$reason)),
             if(!is.null(hint$selected)&&identical(patterns[[hint$selected]]$timezone,"unspecified"))
               shiny::p(class="field-help","Timezone is not specified in the source. UTC is not assumed."),
             if(any(vapply(patterns[unlist(hint$candidates)],function(p)isTRUE(p$widths$year==2),logical(1))))
@@ -163,29 +172,22 @@ workspace_date_information <- function(input,output,session,repo,current_context
        !identical(payload$request_id,local$request_id))stop("Date information context has changed; select Next again")
     pending<-list_pending_operations(repo)
     if(any(pending$version_id==ctx$version_id & pending$operation_type=="validation"))stop("A validation run is already queued or running")
-    ts<-tables();declarations<-list()
-    for(i in seq_along(ts)) {
-      t<-ts[[i]];if(t$status!="complete")next
-      roles<-date_structure_roles(input[[paste0("info_structure_",i)]]);if(length(roles)) {
-        cols<-vapply(roles,function(role){v<-input[[paste0("info_",role,"_",i)]]
-          if(is.null(v)||!grepl("^(0|[1-9][0-9]*)$",v))stop(paste("Select each",paste(roles,collapse=", "),"field"))
-          as.numeric(v)},numeric(1))
-        declarations[[length(declarations)+1L]]<-list(table_id=t$table_id,columns=cols,pattern_id=if(length(roles)==3L)"split-numeric" else if(length(roles)==2L)"split-month-year" else "split-year")
-      } else for(position in input[[paste0("info_fields_",i)]]) {
-        if(!nzchar(position))next
-        if(!grepl("^(0|[1-9][0-9]*)$",position))stop("Select a date field")
-        pattern<-input[[format_id(i,position)]]
-        if(is.null(pattern)||!nzchar(pattern))stop("Choose a date format for every selected field")
-        declarations[[length(declarations)+1L]]<-list(table_id=t$table_id,columns=c(value=as.numeric(position)),pattern_id=pattern)
-      }
-    }
+    ts<-tables()
+    for(i in seq_along(ts))if(ts[[i]]$status=="complete"&&
+      !identical(input[[paste0("info_structure_",i)]],"none")&&date_mapping_ui_conflict(ctx$config,ts[[i]]$table_id))
+      stop("Multiple saved date groups cannot be edited together in this form; the saved groups have not been changed")
+    declarations<-collect_date_selections(input,ts,format_id)
     geography<-if(is.function(state$geography_collect))state$geography_collect(TRUE) else list(declarations=list(),replace_table_ids=character(),ready=FALSE)
     metadata<-geographic_draft_metadata(ctx$config,geography,input$actor)
     families<-c(if(length(declarations))"dates",if(isTRUE(geography$ready)||length(geographic_groups(ctx$config)))"geography")
     if(!length(families))stop("Select date or geographic fields before running validation")
-    saved<-if(length(declarations))save_date_declarations(repo,local$request,declarations,input$actor,
-      replace_table_ids=vapply(ts,`[[`,character(1),"table_id"),geographic_draft=geography) else ctx$config
-    if(!length(declarations)&&length(geography$replace_table_ids))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
+    replacement_tables<-vapply(Filter(function(t)t$status=="complete",ts),`[[`,character(1),"table_id")
+    saved_date_tables<-vapply(Filter(function(m)!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings),
+      function(m)m$table$table_id,character(1))
+    save_dates<-length(declarations)>0L||any(saved_date_tables%in%replacement_tables)
+    saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,input$actor,
+      replace_table_ids=replacement_tables,geographic_draft=geography) else ctx$config
+    if(!save_dates&&length(geography$replace_table_ids))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
       metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=input$actor,
       expected_workspace_revision=ctx$workspace_revision)
     op<-submit_validation_run(repo,ctx$version_id,saved$config_id,input$actor,local$request_id,

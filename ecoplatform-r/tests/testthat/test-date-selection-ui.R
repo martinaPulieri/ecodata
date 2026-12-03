@@ -1,0 +1,106 @@
+test_that("Missing information keeps dropdown suggestions but removes tables and approval buttons", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("notes,day,month,year,date\nx,03,04,2011,03/04/2011\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    html<-output$date_information_panel$html
+    expect_false(grepl("Suggested separate date columns|Suggested date columns|Confirm date column|Confirm date format|Use these columns",html))
+    doc<-xml2::read_html(html)
+    expect_true(length(xml2::xml_find_all(doc,"//select[contains(@id,'info_fields_1')]//optgroup[@label='Suggested columns']"))==1)
+    expect_match(html,"No date fields",fixed=TRUE)
+    session$setInputs(info_structure_1="split")
+    doc<-xml2::read_html(output$info_formats_1$html)
+    expect_true(length(xml2::xml_find_all(doc,"//select[contains(@id,'info_day_1')]//optgroup[@label='Suggested columns']"))==1)
+    expect_true(length(xml2::xml_find_all(doc,"//select[contains(@id,'info_month_1')]//optgroup[@label='Suggested columns']"))==1)
+    expect_false(grepl("Confirm date",output$info_formats_1$html,fixed=TRUE))
+    expect_match(output$info_formats_1$html,"Choose a format",fixed=TRUE)
+  })
+})
+
+test_that("Run reports missing columns and formats without saving or creating operations", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n2011-04-03\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+    session$setInputs(form_context=current_context()$token)
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    click<-list(token=current_context()$token,request_id=date_information$local$request_id)
+    session$setInputs(info_structure_1="single",date_run=click)
+    expect_match(state$notice,"Select.*date column",perl=TRUE)
+    expect_equal(nrow(list_configurations(repo,f$v$version_id)),1)
+    session$setInputs(info_fields_1="0")
+    doc<-xml2::read_html(output$info_formats_1$html)
+    expect_equal(xml2::xml_attr(xml2::xml_find_first(doc,"//select/option[@selected]"),"value"),"")
+    expect_match(output$info_formats_1$html,"Suggested formats",fixed=TRUE)
+    session$setInputs(date_run=click)
+    expect_match(state$notice,"[Ss]elect.*format|[Cc]hoose.*format",perl=TRUE)
+    expect_equal(nrow(list_configurations(repo,f$v$version_id)),1)
+    expect_equal(nrow(list_operations(repo)),0)
+  })
+})
+
+test_that("split formats and distinct complete component selections are mandatory", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("day,month,year\n03,04,2011\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+    session$setInputs(form_context=current_context()$token)
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    click<-list(token=current_context()$token,request_id=date_information$local$request_id)
+    session$setInputs(info_structure_1="split",info_day_1="0",info_month_1="1",date_run=click)
+    expect_match(state$notice,"[Ss]elect.*year",perl=TRUE)
+    session$setInputs(info_year_1="2",date_run=click)
+    expect_match(state$notice,"[Ss]elect.*format|[Cc]hoose.*format",perl=TRUE)
+    do.call(session$setInputs,stats::setNames(list("split-month-year"),date_information$format_id(1,"components")))
+    session$setInputs(date_run=click)
+    expect_match(state$notice,"format",ignore.case=TRUE)
+    do.call(session$setInputs,stats::setNames(list("split-numeric"),date_information$format_id(1,"components")))
+    session$setInputs(info_year_1="1",date_run=click)
+    expect_match(state$notice,"distinct|different",perl=TRUE)
+    expect_equal(nrow(list_configurations(repo,f$v$version_id)),1)
+    expect_equal(nrow(list_operations(repo)),0)
+  })
+})
+
+test_that("valid dropdown choices save and run without confirmation buttons or invented events", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("day,month,year\n30,02,2020\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+      session$setInputs(form_context=current_context()$token)
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      session$setInputs(info_structure_1="split",info_day_1="0",info_month_1="1",info_year_1="2")
+      do.call(session$setInputs,stats::setNames(list("split-numeric"),date_information$format_id(1,"components")))
+      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      id<-date_information$local$operation;if(is.null(id))stop(state$notice)
+      saved<-get_validation_run(repo,id)$frozen$configuration
+      expect_equal(saved$validation_spec$date_mappings[[1]]$declared_pattern,"split-numeric")
+      expect_length(saved$metadata$date_format_selection$confirmations,0)
+      expect_equal(get_validation_summary(repo,id)$calendar_counts$impossible_date,1)
+      expect_true(verify_input(repo,f$v$version_id)$ok)
+    })
+  },start_validation_worker=function(repo,id)execute_validation_run(repo$root,id,"dropdown-run-test"),.package="ecodata")
+})
+
+test_that("guided edits never silently discard mixed saved date structures", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,day,month,year\n2011-04-03,03,04,2011\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id);tid<-request$preparation$tables[[1]]$table_id
+  saved<-save_date_declarations(repo,request,list(list(table_id=tid,columns=c(value=0),pattern_id="ymd-dash"),
+    list(table_id=tid,columns=c(day=1,month=2,year=3),pattern_id="split-numeric")),"tester")
+  request<-prepare_date_information(repo,f$v$version_id,saved$config_id)
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=saved$config_id)
+      session$setInputs(form_context=current_context()$token)
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      session$setInputs(info_structure_1="single",info_fields_1="0")
+      do.call(session$setInputs,stats::setNames(list("ymd-dash"),date_information$format_id(1,0)))
+      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      expect_match(state$notice,"[Mm]ultiple saved date groups",perl=TRUE)
+      expect_equal(nrow(list_configurations(repo,f$v$version_id)),2)
+      expect_equal(nrow(list_operations(repo)),0)
+    })
+  },start_validation_worker=function(repo,id)execute_validation_run(repo$root,id,"mixed-dates-guard"),.package="ecodata")
+})

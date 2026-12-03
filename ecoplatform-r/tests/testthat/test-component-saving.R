@@ -1,0 +1,130 @@
+# Replace process scheduling only; execute the real worker and persistence code.
+component_saving_worker<-function(repo,id)execute_validation_run(repo$root,id,"component-saving-test")
+component_saving_apply<-function(session,information,context,group) {
+  session$setInputs(info_structure_1=group$structure)
+  # A browser creates the selected controls, then echoes their actual values.
+  do.call(session$setInputs,stats::setNames(lapply(group$columns,function(c)as.character(c$position)),
+    paste0("info_",names(group$columns),"_1")))
+}
+component_saving_position<-function(html,id)xml2::xml_attr(xml2::xml_find_first(xml2::read_html(html),
+  paste0("//select[@id='",id,"']//option[@selected]")),"value")
+
+test_that("component dropdown choices save exact manual overrides and reopen as editable selections", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("part,part,year,manual\n03,04,2011,2012\n05,06,2012,2013\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  capture<-new.env(parent=emptyenv())
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+      session$setInputs(form_context=current_context()$token)
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      group<-Filter(function(g)g$structure=="split"&&g$columns$day$position==1&&g$columns$month$position==0&&g$columns$year$position==2,
+        request$date_fields[[1]]$component_groups$groups)[[1]]
+      component_saving_apply(session,date_information,current_context(),group)
+      session$setInputs(info_year_1="3")
+      click<-list(token=current_context()$token,request_id=date_information$local$request_id)
+      session$setInputs(date_run=click)
+      expect_equal(nrow(list_configurations(repo,f$v$version_id)),1)
+      expect_equal(nrow(list_operations(repo)),0)
+      do.call(session$setInputs,stats::setNames(list("split-numeric"),date_information$format_id(1,"components")))
+      session$setInputs(date_run=click)
+      id<-date_information$local$operation;if(is.null(id))stop(state$notice)
+      run<-get_validation_run(repo,id);saved<-get_configuration(repo,run$frozen$config_id)
+      mapping<-saved$validation_spec$date_mappings[[1]]
+      expect_equal(vapply(mapping$columns,`[[`,numeric(1),"position"),c(day=1,month=0,year=3))
+      expect_equal(vapply(mapping$columns,`[[`,character(1),"original_header"),c(day="part",month="part",year="manual"))
+      expect_equal(mapping$declared_pattern,"split-numeric")
+      expect_equal(mapping$source,"user");expect_true(mapping$confirmed)
+      expect_length(saved$metadata$date_format_selection$confirmations,0)
+      expect_equal(run$frozen$configuration$metadata$date_format_selection,saved$metadata$date_format_selection)
+      expect_equal(query_validation_details(repo,id,"dates")$records[[1]]$original_values,list(day="04",month="03",year="2012"))
+      expect_equal(get_validation_summary(repo,id)$calendar_counts$valid_date,2)
+      expect_equal(run$status,"completed")
+      session$setInputs(date_run=click)
+      expect_equal(nrow(list_configurations(repo,f$v$version_id)),2)
+      expect_equal(nrow(list_validation_runs(repo)),1)
+      capture$config_id<-saved$config_id;capture$operation_id<-id;capture$result<-get_validation_result(repo,id)
+      expect_true(verify_input(repo,f$v$version_id)$ok)
+    })
+  },start_validation_worker=component_saving_worker,.package="ecodata")
+  reopened<-open_repository(repo$root);withr::defer(close_repository(reopened))
+  request2<-prepare_date_information(reopened,f$v$version_id,capture$config_id)
+  shiny::testServer(workspace_server,args=list(repo=reopened),{
+    session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=capture$config_id)
+    date_information$local$request<-request2;date_information$local$status<-"ready";session$flushReact()
+    expect_equal(component_saving_position(output$date_information_panel$html,session$ns("info_structure_1")),"split")
+    session$setInputs(info_structure_1="split")
+    expect_equal(component_saving_position(output$info_formats_1$html,session$ns("info_day_1")),"1")
+    expect_equal(component_saving_position(output$info_formats_1$html,session$ns("info_month_1")),"0")
+    expect_equal(component_saving_position(output$info_formats_1$html,session$ns("info_year_1")),"3")
+    session$setInputs(info_day_1="1",info_month_1="0",info_year_1="3")
+    expect_false(grepl("Confirm date",output$date_information_panel$html,fixed=TRUE))
+    expect_equal(component_saving_position(output$info_formats_1$html,session$ns(date_information$format_id(1,"components"))),"split-numeric")
+    expect_equal(nrow(list_configurations(reopened,f$v$version_id)),2)
+  })
+  later<-save_date_declarations(reopened,request2,list(list(table_id=request2$preparation$tables[[1]]$table_id,
+    columns=c(month=0,year=2),pattern_id="split-month-year")),"tester")
+  expect_equal(later$validation_spec$date_mappings[[1]]$declared_pattern,"split-month-year")
+  expect_equal(get_validation_result(reopened,capture$operation_id),capture$result)
+  expect_equal(get_validation_run(reopened,capture$operation_id)$frozen$config_id,capture$config_id)
+})
+
+test_that("selected month/year saves partial precision and classifies only selected components", {
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture("year,day,month\n0001,99,02\n2020,99,13\n2020,99,\n2020,99,Feb\n,99,\n"))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+      session$setInputs(form_context=current_context()$token)
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      group<-Filter(function(g)g$structure=="split-month-year",request$date_fields[[1]]$component_groups$groups)[[1]]
+      component_saving_apply(session,date_information,current_context(),group)
+      session$setInputs(info_day_1="1") # Hidden stale day is not a selected component.
+      do.call(session$setInputs,stats::setNames(list(group$pattern_hint),date_information$format_id(1,"components")))
+      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      id<-date_information$local$operation;if(is.null(id))stop(state$notice)
+      run<-get_validation_run(repo,id);saved<-get_configuration(repo,run$frozen$config_id)
+      mapping<-saved$validation_spec$date_mappings[[1]]
+      expect_equal(mapping$declared_pattern,"split-month-year")
+      expect_equal(vapply(mapping$columns,`[[`,numeric(1),"position"),c(month=2,year=0))
+      expect_null(mapping$columns$day)
+      rows<-query_validation_details(repo,id,"calendar")$records
+      expect_equal(vapply(rows,`[[`,character(1),"status"),c("valid_month_year","impossible_date","incomplete","format_mismatch","missing"))
+      expect_equal(rows[[1]]$original_values,list(month="02",year="0001"))
+      expect_equal(rows[[1]]$assessment$precision,"month")
+      expect_null(rows[[1]]$assessment$components$day)
+      expect_equal(query_validation_details(repo,id,"dates")$records[[1]]$date_precision,"month")
+      expect_equal(get_validation_summary(repo,id)$calendar_counts$impossible_date,1)
+      expect_equal(run$frozen$configuration$metadata$date_format_selection,saved$metadata$date_format_selection)
+      expect_true(verify_input(repo,f$v$version_id)$ok)
+    })
+  },start_validation_worker=component_saving_worker,.package="ecodata")
+})
+
+test_that("a saved suggested full group validates unsampled impossible dates across every row", {
+  day<-rep("29",1000);day[[124]]<-"30"
+  text<-paste(c("day,month,year",paste(day,"02","2020",sep=",")),collapse="\n")
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture(paste0(text,"\n")))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+      session$setInputs(form_context=current_context()$token)
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      group<-Filter(function(g)g$structure=="split",request$date_fields[[1]]$component_groups$groups)[[1]]
+      expect_false(124%in%unlist(group$sample$row_numbers));expect_equal(group$sample$sampled_count,50)
+      component_saving_apply(session,date_information,current_context(),group)
+      do.call(session$setInputs,stats::setNames(list(group$pattern_hint),date_information$format_id(1,"components")))
+      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      id<-date_information$local$operation;if(is.null(id))stop(state$notice)
+      bad<-query_validation_details(repo,id,"calendar",status="impossible_date")
+      expect_equal(query_validation_details(repo,id,"calendar")$total,1000)
+      expect_equal(query_validation_details(repo,id,"dates")$total,1000)
+      expect_equal(bad$total,1);expect_equal(bad$records[[1]]$row_number,124)
+      expect_equal(bad$records[[1]]$original_values,list(day="30",month="02",year="2020"))
+      expect_equal(bad$records[[1]]$assessment$format_status,"matched")
+      expect_equal(get_validation_summary(repo,id)$calendar_counts$valid_date,999)
+      expect_true(verify_input(repo,f$v$version_id)$ok)
+    })
+  },start_validation_worker=component_saving_worker,.package="ecodata")
+})

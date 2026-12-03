@@ -105,12 +105,10 @@ suggest_date_mappings <- function(table) {
   }
   for(i in seq_along(headers)) {
     if(i%in%group_columns)next
-    sample<-utils::head(table$data[[i]][!vapply(table$data[[i]],blank_contract_value,logical(1))],8L)
-    header_candidate<-grepl("date|data|fecha|datum|time",normalized[[i]])
-    value_candidate<-length(sample)>0L&&any(grepl("^([0-9]{4}([-/][0-9]{1,2}){0,2}|[0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{4})([T ].*)?$",sample))
-    if(header_candidate||value_candidate)suggestions[[length(suggestions)+1L]]<-new_date_mapping(table$schema,
+    clues<-date_column_clues(headers[[i]],table$data[[i]])
+    if(clues$header||clues$values)suggestions[[length(suggestions)+1L]]<-new_date_mapping(table$schema,
       paste0("suggested-field:",table$table_id,":",i-1L),"unconfirmed_date",c(value=i-1L),"suggested","mapping-suggester",
-      paste("Unconfirmed candidate from",if(header_candidate)"header" else "bounded sample values","; no role or date pattern confirmed"),FALSE)
+      clues$evidence,FALSE)
   }
   suggestions
 }

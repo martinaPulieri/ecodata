@@ -60,7 +60,7 @@ test_that("Next prepares in a real background process and Run saves an override 
       do.call(session$setInputs,stats::setNames(list("ymd-dash"),date_information$format_id(1,1)))
       session$setInputs(info_fields_1=c("0","1"))
       controls<-xml2::read_html(output$info_formats_1$html)
-      chosen<-xml2::xml_text(xml2::xml_find_all(controls,paste0("//select[@id='",session$ns(date_information$format_id(1,1)),"']/option[@selected]")))
+      chosen<-xml2::xml_text(xml2::xml_find_all(controls,paste0("//select[@id='",session$ns(date_information$format_id(1,1)),"']//option[@selected]")))
       expect_equal(chosen,"YYYY-MM-DD")
       session$setInputs(info_fields_1="1")
       run_click<-list(token=current_context()$token,request_id=date_information$local$request_id)
@@ -113,7 +113,8 @@ test_that("a format override cannot leak into the same column position in anothe
         session$setInputs(info_structure_1="single",info_fields_1="1")
         controls<-xml2::read_html(output$info_formats_1$html)
         chosen<-xml2::xml_text(xml2::xml_find_all(controls,paste0("//select[@id='",session$ns(date_information$format_id(1,1)),"']/option[@selected]")))
-        expect_equal(chosen,if(identical(f$v$version_id,a$v$version_id))"YYYY-MM-DD" else "DD/MM/YYYY")
+        expect_equal(chosen,"Choose a format")
+        expect_match(output$info_formats_1$html,"Suggested formats",fixed=TRUE)
         do.call(session$setInputs,stats::setNames(list("mdy-slash"),date_information$format_id(1,1)))
       }
     })
