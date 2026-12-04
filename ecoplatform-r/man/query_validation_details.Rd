@@ -18,7 +18,7 @@ query_validation_details(
 
 \item{operation_id}{Exact validation operation ID.}
 
-\item{kind}{dates (lexical), calendar, linkage, geography, findings or checks.}
+\item{kind}{dates (lexical), calendar, linkage, geography, structure (findings), findings or checks.}
 
 \item{page}{One-based page number.}
 

@@ -61,10 +61,15 @@ parse_preview <- function(bytes, parser, preview_rows, resource_id, table_key, h
   if (!nzchar(text)) stop("Empty input has no table header")
   # A small strict lexer avoids read.table's quote removal in malformed fields
   # and newline normalisation inside quoted values. All values stay character.
-  records <- lexical_records(text, parser, preview_rows + as.integer(header) + 1L, record_separator, max_cells, cancelled)
+  width <- NULL
+  check_record <- function(fields, index, start, end) {
+    if (is.null(width)) width <<- length(fields)
+    if (length(fields) != width) stop_field_count_error(fields, index, width, header, text, start, end)
+  }
+  records <- lexical_records(text, parser, preview_rows + as.integer(header) + 1L, record_separator, max_cells, cancelled,
+    record_complete = check_record)
   if (!length(records)) stop("No readable table records")
   width <- length(records[[1]])
-  if (any(lengths(records) != width)) stop("Ragged table: inconsistent field counts")
   columns <- if (header) records[[1]] else paste0("column_", seq_len(width))
   rows <- if (header) records[-1] else records
   matrix <- if (length(rows)) matrix(unlist(rows, use.names = FALSE), ncol = width, byrow = TRUE) else matrix(character(), nrow = 0L, ncol = width)
@@ -84,7 +89,8 @@ parse_preview <- function(bytes, parser, preview_rows, resource_id, table_key, h
 # quote may be followed only by an escaped quote, delimiter, terminator or EOF.
 # Field content is sliced from the original decoded text, retaining embedded
 # CR, LF and CRLF. Only enclosure and doubled-quote escaping are interpreted.
-lexical_records <- function(text, parser, limit, record_separator = NULL, max_cells = Inf, cancelled = NULL) {
+lexical_records <- function(text, parser, limit, record_separator = NULL, max_cells = Inf, cancelled = NULL,
+  record_complete = NULL) {
   # Internal text has already been decoded to UTF-8. Mark it explicitly:
   # Windows native strings can count non-BMP code points as two units and
   # strsplit() then pads the token vector with phantom empty characters.
@@ -97,6 +103,7 @@ lexical_records <- function(text, parser, limit, record_separator = NULL, max_ce
   quoted <- FALSE
   fields <- character()
   rows <- list()
+  record_start <- 1L
   seen_cells <- 0
   field_value <- function(end) {
     # Slice the already-tokenised characters: substr(text, start, end) rescans
@@ -131,8 +138,10 @@ lexical_records <- function(text, parser, limit, record_separator = NULL, max_ce
       if (newline) {
         actual_separator <- if (ch == "\r" && i < n && chars[i + 1L] == "\n") "\r\n" else ch
         if (!is.null(record_separator) && actual_separator != record_separator) stop("Row terminator does not match declared linesTerminatedBy")
-        if (actual_separator == "\r\n") i <- i + 1L
+        if (!is.null(record_complete)) record_complete(fields, length(rows)+1L, record_start, i)
         rows[[length(rows) + 1L]] <- fields
+        if (actual_separator == "\r\n") i <- i + 1L
+        record_start <- i + 1L
         fields <- character()
         if (length(rows) >= limit) return(rows)
       }
@@ -152,7 +161,34 @@ lexical_records <- function(text, parser, limit, record_separator = NULL, max_ce
   if (state == "quoted") stop("Unclosed quoted field")
   if (start <= n || length(fields)) {
     if (seen_cells + 1 > max_cells) read_stop('limited', 'Decoded field quota exceeded')
-    rows[[length(rows) + 1L]] <- c(fields, field_value(n))
+    fields <- c(fields, field_value(n))
+    if (!is.null(record_complete)) record_complete(fields, length(rows)+1L, record_start, n+1L)
+    rows[[length(rows) + 1L]] <- fields
   }
   rows
+}
+
+# Physical lines are derived only on failure, using the lexer's code-point
+# offsets. CRLF counts once; newlines inside quoted fields still count as lines.
+stop_field_count_error <- function(fields, index, expected, header, text, start, end) {
+  Encoding(text) <- "UTF-8"
+  chars <- strsplit(text, "", fixed=TRUE)[[1]]
+  breaks <- which(chars %in% c("\r", "\n"))
+  breaks <- breaks[chars[breaks] != "\n" | breaks == 1L | chars[pmax(1L, breaks-1L)] != "\r"]
+  first_line <- findInterval(start-1L, breaks) + 1L
+  last_line <- findInterval(end-1L, breaks) + 1L
+  points <- utf8ToInt(enc2utf8(fields[[1]]))
+  first_field <- paste0(json_text(intToUtf8(utils::head(points,128L))),
+    if(length(points)>128L)" [first field truncated]" else "")
+  line_label <- if(first_line==last_line)paste("File line:",first_line) else
+    paste0("File lines: ",first_line,"-",last_line)
+  data_record <- index-as.integer(header)
+  found <- length(fields)
+  message <- paste0("Cannot read table: inconsistent field count. ",line_label,
+    "; data record: ",data_record,"; first field: ",first_field,
+    ". Expected fields: ",expected,if(header)" (from header)" else " (from first data record)",
+    "; found: ",found,". Check delimiters and quotation marks in this record.")
+  stop(structure(list(message=message,call=NULL,line_start=first_line,line_end=last_line,
+    data_record=data_record,expected_fields=expected,found_fields=found),
+    class=c("ecodata_field_count_error","error","condition")))
 }

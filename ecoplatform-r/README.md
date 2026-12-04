@@ -14,6 +14,15 @@ values are preserved. See the [validation guide](docs/user-guide/validation-resu
 [date workflow guide](docs/user-guide/date-workflow.md) and
 [architecture](docs/architecture/date-workflow.md).
 
+**Text structure: whitespace, special characters and column types** is an additional optional
+check for original headers and decoded cells. It reports whitespace, invisible/
+control characters and replacement characters while allowing accents, scientific
+symbols and punctuation. Results distinguish affected values from finding counts
+and show character positions/code points without changing source text. Policy 1.1
+also profiles numeric/text representations per column and warns on mixtures,
+with counts, proportions and source-row examples. Original values remain unchanged. See the
+[structural check guide](docs/user-guide/text-structure.md).
+
 Catalogue 1.1 also recognises timestamps without timezone suffixes, such as
 `2009-06-29T00:00:00`, separately from timestamps ending in `Z`. The guided flow
 infers and displays this format without assuming UTC. The Validation tab shows

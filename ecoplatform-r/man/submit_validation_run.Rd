@@ -28,7 +28,7 @@ submit_validation_run(
 
 \item{expected_workspace_revision}{Optional displayed lifecycle revision.}
 
-\item{families}{Character vector containing linkage, dates and/or geography.}
+\item{families}{Character vector containing linkage, dates, geography and/or structure.}
 
 \item{max_output_rows}{Per-family output-row budget, at most one million.}
 

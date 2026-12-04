@@ -3,7 +3,7 @@
 validation_selected_families <- function(families) {
   if (!length(families)) stop("Select at least one check to run")
   if (!is.character(families) || anyNA(families) || anyDuplicated(families) ||
-      any(!families %in% c("linkage", "dates", "geography"))) stop("Unsupported check selection")
+      any(!families %in% c("linkage", "dates", "geography", "structure"))) stop("Unsupported check selection")
   families
 }
 

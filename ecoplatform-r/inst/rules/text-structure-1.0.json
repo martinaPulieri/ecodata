@@ -1,0 +1,16 @@
+{
+  "catalogue_version": "text-structure-1.0",
+  "engine_version": "text-structure-1.0",
+  "position_unit": "one-based Unicode code point",
+  "max_position_evidence": 64,
+  "max_visible_characters": 256,
+  "rules": {
+    "STR-01": {"version":"1.0","severity":"warning","name":"Leading or trailing whitespace","pattern":"^[\\h\\v]+|[\\h\\v]+$","skip_whitespace_only":true},
+    "STR-02": {"version":"1.0","severity":"warning","name":"Repeated internal spaces","pattern":"(*UCP)(?<=\\S) {2,}(?=\\S)","skip_whitespace_only":true},
+    "STR-03": {"version":"1.0","severity":"warning","name":"Whitespace-only text","pattern":"^[\\h\\v]+$"},
+    "STR-04": {"version":"1.0","severity":"warning","name":"Unusual whitespace","pattern":"(?![ \\t\\r\\n])[\\h\\v]"},
+    "STR-05": {"version":"1.0","severity":"warning","name":"Invisible or control character; review contextual usage","pattern":"(?![\\t\\r\\n])[\\p{Cc}\\p{Cf}]"},
+    "STR-06": {"version":"1.0","severity":"warning","name":"Replacement character; possible earlier decoding loss","pattern":"(*UTF)\\x{FFFD}"},
+    "STR-07": {"version":"1.0","severity":"information","name":"Embedded tab or newline; may be intentional quoted text","pattern":"[\\t\\r\\n]"}
+  }
+}

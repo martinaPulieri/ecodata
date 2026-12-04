@@ -48,8 +48,8 @@ prepare_validation_batches <- function(result) {
   batches<-list()
   for (family in names(result$families)) for (i in seq_along(result$families[[family]]$mappings)) {
       m <- result$families[[family]]$mappings[[i]]
-      population <- if(family%in%c("dates","calendar","geography"))m$population_count else m$extension_population
-      evaluated <- if(family%in%c("dates","calendar","geography"))m$evaluated_rows else m$evaluated_measurements
+      population <- if(family%in%c("dates","calendar","geography","structure"))m$population_count else m$extension_population
+      evaluated <- if(family%in%c("dates","calendar","geography","structure"))m$evaluated_rows else m$evaluated_measurements
       detail <- m; detail$rows <- NULL; detail$findings <- NULL; detail$checks <- NULL
       if(!is.null(detail$multiplicity))detail$multiplicity$per_unique_key<-NULL
       table_id <- if(!is.null(m$table_id))m$table_id else if(!is.null(m$context))m$context$validation_spec$linkage_mappings[[1]]$extension$table$table_id else NULL
@@ -156,7 +156,7 @@ get_validation_result <- function(repo, operation_id) {
 #' Query saved validation details with SQL pagination
 #' @param repo Open repository handle.
 #' @param operation_id Exact validation operation ID.
-#' @param kind dates (lexical), calendar, linkage, geography, findings or checks.
+#' @param kind dates (lexical), calendar, linkage, geography, structure (findings), findings or checks.
 #' @param page One-based page number.
 #' @param page_size Positive page size, at most 200.
 #' @param status Optional exact row status or finding severity filter.
@@ -164,18 +164,18 @@ get_validation_result <- function(repo, operation_id) {
 #' @export
 query_validation_details <- function(repo, operation_id, kind, page=1L, page_size=25L, status=NULL) {
   get_validation_run(repo,operation_id)
-  kind <- contract_enum(kind,c("dates","calendar","linkage","geography","findings","checks"),"detail kind")
+  kind <- contract_enum(kind,c("dates","calendar","linkage","geography","structure","findings","checks"),"detail kind")
   page <- integer_bound(page,"page",.Machine$integer.max); page_size <- integer_bound(page_size,"page_size",200L)
-  table <- switch(kind,dates="validation_rows",calendar="validation_rows",linkage="validation_rows",geography="validation_rows",findings="validation_findings",checks="validation_checks")
+  table <- switch(kind,dates="validation_rows",calendar="validation_rows",linkage="validation_rows",geography="validation_rows",structure="validation_findings",findings="validation_findings",checks="validation_checks")
   where <- "operation_id=?"; args <- list(operation_id)
-  if(kind%in%c("dates","calendar","linkage","geography")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
+  if(kind%in%c("dates","calendar","linkage","geography","structure")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
   if(!is.null(status)&&nzchar(status)) {
     scalar_text(status,"status")
     if(kind=="checks")stop("Checks do not support a row-status filter")
-    where<-paste(where,if(kind=="findings")"AND severity=?" else "AND status=?");args<-c(args,list(status))
+    where<-paste(where,if(kind%in%c("findings","structure"))"AND severity=?" else "AND status=?");args<-c(args,list(status))
   }
   total<-DBI::dbGetQuery(repo$con,paste("SELECT count(*) AS n FROM",table,"WHERE",where),params=args)$n
-  order<-if(kind%in%c("dates","calendar","linkage","geography"))"mapping_index,row_number" else if(kind=="findings")"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
+  order<-if(kind%in%c("dates","calendar","linkage","geography"))"mapping_index,row_number" else if(kind%in%c("findings","structure"))"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
   rows<-DBI::dbGetQuery(repo$con,paste("SELECT d.record_json,d.family,m.table_id AS bound_table_id,m.mapping_id AS bound_mapping_id,",
     "json_extract(m.detail_json,'$.group_id') AS bound_group_id FROM (SELECT * FROM",table,"WHERE",where,"ORDER BY",order,
     "LIMIT ? OFFSET ?) d LEFT JOIN validation_mappings m ON m.operation_id=d.operation_id AND m.family=d.family AND m.mapping_index=d.mapping_index ORDER BY",
@@ -207,6 +207,7 @@ get_validation_summary <- function(repo, operation_id) {
   calendar_counts<-if(is.null(calendar_rules))list() else stats::setNames(as.list(rep(0L,length(calendar_rules$snapshot$classifications))),names(calendar_rules$snapshot$classifications))
   geography_counts<-list()
   geography_unknown<-list()
+  structure_counts<-empty_structure_summary(list(rules=list()))
   mappings<-lapply(seq_len(nrow(rows)),function(i){
     m<-decode_json(rows$detail_json[[i]]); m$family<-rows$family[[i]]
     m
@@ -220,6 +221,13 @@ get_validation_summary <- function(repo, operation_id) {
       old<-geography_counts[[id]][[label]]
       geography_counts[[id]][[label]]<-if(is.null(old))value else old+value
     }
+  } else if(!is.null(m$summary)&&m$family=="structure") {
+    for(key in setdiff(names(structure_counts),"rule_counts")) {
+      value<-m$summary[[key]]
+      if(!is.null(value))structure_counts[[key]]<-structure_counts[[key]]+value
+    }
+    for(id in names(m$summary$rule_counts))structure_counts$rule_counts[[id]]<-
+      (if(is.null(structure_counts$rule_counts[[id]]))0L else structure_counts$rule_counts[[id]])+m$summary$rule_counts[[id]]
   } else if(!is.null(m$summary)) {
     for(label in names(m$summary$counts))if(m$family=="dates")date_counts[[label]]<-date_counts[[label]]+m$summary$counts[[label]] else
       if(m$family=="calendar")calendar_counts[[label]]<-calendar_counts[[label]]+m$summary$counts[[label]] else
@@ -239,5 +247,5 @@ get_validation_summary <- function(repo, operation_id) {
       geography_rule_names<-c(geography_rule_names,decode_json(saved[[column]][[1]]))
   }
   list(run=run,mappings=mappings,date_counts=date_counts,calendar_counts=calendar_counts,calendar_rules=calendar_rules,linkage_counts=linkage_counts,geography_counts=geography_counts,
-    geography_rule_names=geography_rule_names,findings=findings)
+    geography_rule_names=geography_rule_names,structure_counts=structure_counts,findings=findings)
 }

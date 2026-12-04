@@ -96,7 +96,7 @@ read_plain_archive <- function(path,version_id,resource_id,limits,cancelled,
       # A full scan may disprove the sampled quote convention. Try literal
       # quotes only as a new proposal, never over an explicit saved setting.
       if(is.null(configured)&&parsed$status=="unreadable"&&nzchar(setting$parser$quote)&&
-        grepl("Ragged table|Invalid quote|Unclosed quoted|Invalid character after closing quote",parsed$reason)) {
+        grepl("inconsistent field count|Ragged table|Invalid quote|Unclosed quoted|Invalid character after closing quote",parsed$reason)) {
         alternative<-setting;alternative$parser$quote<-""
         retry<-read_full_table(raw,version_id,resource_id,member,alternative$parser,limits,cancelled,header=alternative$header)
         if(retry$status%in%c("complete","limited")&&!is.null(retry$data)) {

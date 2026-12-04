@@ -72,7 +72,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
           shiny::p("Save and generate a preview under Data and configuration, then select Next to review required information.")
       } else {
         ts<-tables()
-        shiny::tagList(shiny::p(class="muted","Information check complete. Select date columns and their formats."),
+        shiny::tagList(shiny::p(class="muted","Information check complete. Review fields needed for your selected checks."),
           shiny::h3("Required information"),shiny::tags$ul(class="date-requirements",lapply(seq_along(ts),function(i){
             t<-ts[[i]];label<-if(is.null(t$member))ctx$resource$original_name else t$member
             if(t$status!="complete")return(shiny::tags$li(shiny::strong(label),shiny::p(t$reason),

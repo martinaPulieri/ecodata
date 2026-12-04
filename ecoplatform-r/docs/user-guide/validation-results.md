@@ -1,5 +1,19 @@
 # Run validation and inspect saved results
 
+When a table contains a record with too many or too few fields, the reader reports
+the physical file line (or line range for a multiline record), the data-record
+number excluding the header, a bounded escaped preview of the first field, and
+the expected/found field counts. The first field is contextual evidence, not an
+assumed identifier. For headerless tables, the expected width comes from the first
+data record. For archive members, line numbers refer to the member's content.
+
+The first completed record with an inconsistent width stops reading; no values
+are repaired or discarded. The diagnostic appears wherever that read occurs:
+preview, required-information review or validation coverage. A preview still
+reads only its existing bounded sample, so an error farther down may appear only
+during full reading. Older saved results retain their original messages; repeat
+the relevant read or validation to obtain the new diagnostic.
+
 Use R 4.4 or later and restore the pinned dependencies with `renv::restore()`.
 The background worker uses `callr` and `ps`, already recorded in renv.lock.
 Launch with `Rscript --vanilla tools/launch-shiny.R` from ecoplatform-r/.
@@ -15,7 +29,8 @@ outside Dropbox/OneDrive. Older versions cannot open a v3 runtime.
    Missing information tab is now named Validation; there is one validation tab
    and one visible Run button.
 3. At the bottom, select **Checks to run**: occurrence–measurement linkage,
-   date formats/calendar validity, and/or coordinates/geographic consistency.
+   date formats/calendar validity, coordinates/geographic consistency, and/or
+   **Text structure: whitespace, special characters and column types**.
    Checkboxes start unchecked and reset when switching files. Selecting geography
    reveals the optional local reference-folder setting.
 4. Select **Run validation**. An empty selection reports an error without saving
@@ -51,6 +66,11 @@ time; it disappears once the run completes, fails, is interrupted or is cancelle
   missing and unresolved references remain distinct.
 - **Findings** show rule, severity, original values, affected source-row locators
   and an explanation. One repeated-key group can target multiple source rows.
+- **Text structure findings** identify original headers/cells, visible whitespace,
+  Unicode code points and positions. Accents, scientific symbols and ordinary
+  punctuation are allowed. Column-level warnings identify mixed numeric/text
+  representations separately, with counts and source-row examples; the summary
+  also provides column profiles and proportions. See [policy and coverage](text-structure.md).
 - **Check coverage** separates applicability, execution, known/unknown population
   and evaluated counts. A readable date field can run even when linkage is blocked.
 
