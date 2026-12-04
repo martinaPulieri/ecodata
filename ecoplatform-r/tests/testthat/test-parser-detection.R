@@ -34,7 +34,7 @@ test_that("ambiguous, binary, unsupported and underspecified inputs are not call
   }
   path <- tempfile(fileext = ".csv")
   writeBin(as.raw(c(110,97,109,101,10,99,97,102,233,10)), path)
-  expect_equal(detect_parser(path)$encoding$status, "unresolved")
+  expect_equal(detect_parser(path)$encoding$status, "compatible")
   writeBin(as.raw(c(97,0,98,0,10,0)), path)
   expect_equal(detect_parser(path)$encoding$status, "unresolved")
   writeBin(as.raw(c(255,254,0,0,97,0,0,0)), path)
@@ -65,7 +65,9 @@ test_that("sampling never hides invalid bytes as incomplete Unicode tails", {
   path <- tempfile(fileext = ".csv")
   prefix <- charToRaw("a,b\n1,2\n")
   writeBin(c(prefix, as.raw(255), charToRaw("\n3,4\n")), path)
-  expect_equal(detect_parser(path, max_sample_bytes = 9L)$encoding$status, "unresolved")
+  legacy <- detect_parser(path, max_sample_bytes = 9L)
+  expect_equal(legacy$encoding$status, "compatible")
+  expect_false(legacy$status == "detected")
   # A genuine unfinished UTF-8 sequence may be trimmed at a truncated boundary.
   writeBin(c(prefix, as.raw(c(195,169)), charToRaw(",3\n")), path)
   good <- detect_parser(path, max_sample_bytes = 9L)

@@ -70,7 +70,7 @@ recognition behaviour. Existing saved assessments retain their exact definitions
 Declaring a format requires a new run; historical results are not rewritten.
 
 Delimited TXT files registered by an older release may still show the former
-unsupported-detection notice. Use **Detect format** to append fresh evidence,
-then save/preview and continue. Deliberately malformed date values do not by
+unsupported-detection notice. Use **Detect format** to prepare fresh evidence,
+then **Save and generate preview** to persist it and continue. Deliberately malformed date values do not by
 themselves make encoding or delimiter ambiguous. A malformed value can prevent
 a whole-column format suggestion; explicitly choose the expected format to test it.

@@ -93,7 +93,7 @@ test_that("public Shiny entry point configures the advertised upload transport l
   expect_gte(getOption("shiny.maxRequestSize"), 201 * 1024^2)
 })
 
-test_that("explicit detection in Shiny appends a revision without accepting a stale form", {
+test_that("explicit detection in Shiny drafts settings until save and rejects stale forms", {
   repo <- new_test_repo()
   path <- tempfile(fileext = ".csv")
   bytes <- iconv("id\tvalue\n001\tNA\n", from = "UTF-8", to = "UTF-16LE", toRaw = TRUE)[[1]]
@@ -104,13 +104,18 @@ test_that("explicit detection in Shiny appends a revision without accepting a st
   shiny::testServer(workspace_server, args = list(repo = repo), {
     session$setInputs(actor = "tester", version = v$version_id, resource = rid, config = first$config_id)
     session$setInputs(form_context = current_context()$token, detect = 1)
+    expect_equal(nrow(list_configurations(repo,v$version_id)),1L)
+    expect_equal(state$parser_proposal$parser$encoding,"UTF-16LE")
+    expect_equal(state$parser_proposal$parser$delimiter,"\t")
+    expect_equal(nrow(list_operations(repo)), 0L)
+    session$setInputs(form_context=state$parser_proposal$form_token,encoding="UTF-16LE",delimiter="\t",decimal_mark=".",quote='"',save=1)
     latest <- utils::tail(list_configurations(repo, v$version_id)$config_id, 1)
     expect_equal(get_configuration(repo, latest)$parsers[[rid]]$encoding, "UTF-16LE")
     expect_equal(get_configuration(repo, latest)$parsers[[rid]]$delimiter, "\t")
-    expect_equal(nrow(list_operations(repo)), 0L)
+    expect_equal(nrow(list_operations(repo)), 1L)
     expect_equal(get_configuration(repo, first$config_id)$parsers[[rid]]$encoding, "UTF-8")
     session$setInputs(config = latest)
-    expect_match(as.character(output$parser_form$html), "Automatic detection")
+    expect_match(as.character(output$parser_form$html), "Suggested encodings")
     session$setInputs(form_context = current_context()$token, inspect = 1)
     expect_match(output$preview_table, "001")
     session$setInputs(form_context = "stale", detect = 2)

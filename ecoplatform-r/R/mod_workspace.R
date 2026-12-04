@@ -66,11 +66,15 @@ workspace_server <- function(id, repo) {
         resource = manifest$resources[manifest$resources$resource_id == input$resource, , drop = FALSE],
         token = hash_text(paste(selected_version(), input$resource, input$config, membership$revision, sep = ":")))
     })
+    parser_form_token <- function(ctx) {
+      proposal<-state$parser_proposal
+      if(!is.null(proposal)&&identical(proposal$token,ctx$token))proposal$form_token else ctx$token
+    }
     check_form <- function() {
       if (lifecycle$view() != "active" || !nrow(lifecycle$selected())) stop("The active context has changed. Reload and try again.")
       ctx <- current_context()
       if (!identical(lifecycle$selected()$version_id, ctx$version_id)) stop("The active context has changed")
-      if (is.null(input$form_context) || !identical(input$form_context, ctx$token)) stop("The form context has changed. Wait for it to load and try again.")
+      if (is.null(input$form_context) || !identical(input$form_context, parser_form_token(ctx))) stop("The form context has changed. Wait for it to load and try again.")
       assert_workspace_active(repo, ctx$version_id, ctx$workspace_revision)
       ctx
     }
@@ -119,9 +123,13 @@ workspace_server <- function(id, repo) {
       revisions <- list_configurations(repo, ctx$version_id)
       if (ctx$config$config_id != utils::tail(revisions$config_id, 1)) stop("The selected revision is historical: select the latest revision before saving.")
       parsers <- ctx$config$parsers
+      proposal<-state$parser_proposal
+      if(is.null(proposal)||!identical(proposal$token,ctx$token))proposal<-NULL
       archive<-tolower(tools::file_ext(ctx$resource$original_name))=="zip"
-      if(!archive)parsers[[ctx$resource_id]] <- list(delimiter = input$delimiter, encoding = input$encoding,
-        decimal_mark = input$decimal_mark, quote = input$quote)
+      if(!archive)parsers[[ctx$resource_id]] <- parser_form_settings(input,if(is.null(proposal))parsers[[ctx$resource_id]] else proposal$parser)
+      evidence<-ctx$config$parser_detection
+      if(is.null(evidence))evidence<-list()
+      if(!is.null(proposal))evidence[[ctx$resource_id]]<-proposal$evidence
       receipts<-clarification_receipts(ctx$config)
       if(!archive)receipts<-c(receipts,list(list(contract_version="clarification-answer-1.0",
         question_id=new_id(repo,"reading_confirmation"),question_key=paste("parser",ctx$resource_id,"settings",sep=":"),
@@ -130,7 +138,7 @@ workspace_server <- function(id, repo) {
         approved=TRUE,actor_id=workspace_actor(input),evidence="Reading settings confirmed with Save and generate preview",approved_at=utc_now())))
       state$inspection<-NULL;state$inspection_operation<-NULL
       saved <- save_configuration(repo, ctx$version_id, parsers = parsers, metadata = ctx$config$metadata,
-        schema = ctx$config$schema, parser_detection = if (is.null(ctx$config$parser_detection)) list() else ctx$config$parser_detection,
+        schema = ctx$config$schema, parser_detection = evidence,
         expected_revision = ctx$config$revision, actor_id = workspace_actor(input), expected_workspace_revision = ctx$workspace_revision,
         clarifications=receipts)
       state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=saved$config_id)
@@ -139,14 +147,27 @@ workspace_server <- function(id, repo) {
       on.exit({state$history_tick<-state$history_tick+1L},add=TRUE)
       result<-run_workspace_inspection(repo,ctx$version_id,saved$config_id,workspace_actor(input),ctx$workspace_revision)
       state$inspection<-result$inspection;state$inspection_operation<-result$operation_id
-      tell(paste("Revision", saved$revision, "saved and preview generated. Review the preview, then select Next."))
+      feedback<-preview_feedback(result$inspection,ctx$resource_id,paste("Revision",saved$revision,"saved."))
+      tell(feedback$message,feedback$kind)
     }))
     shiny::observeEvent(input$detect, attempt(function() {
       ctx <- check_form()
-      saved <- redetect_configuration(repo, ctx$config$config_id, ctx$resource_id, workspace_actor(input), ctx$workspace_revision)
-      refresh_configs(ctx$version_id, saved$config_id)
-      state$source_tick <- state$source_tick + 1L
-      tell(paste("Detection saved in revision", saved$revision, "- review any warnings."))
+      if(ctx$config$config_id!=utils::tail(list_configurations(repo,ctx$version_id)$config_id,1))stop("Select the latest revision before detection")
+      if(!is_standalone_table(ctx$resource$original_name))stop("Review archive member settings under Validation")
+      previous<-state$parser_proposal
+      if(is.null(previous)||!identical(previous$token,ctx$token))previous<-NULL
+      settings<-parser_form_settings(input,if(is.null(previous))ctx$config$parsers[[ctx$resource_id]] else previous$parser)
+      manual<-parser_explicit_fields(ctx$config,ctx$resource_id,settings,previous)
+      verified<-verify_input(repo,ctx$version_id)
+      if(!verified$ok)stop("Input integrity failed before detection")
+      resource<-verified$resources[verified$resources$resource_id==ctx$resource_id,,drop=FALSE]
+      detected<-detect_parser(resource$owned_path,resource$original_name,settings=settings,manual_fields=manual)
+      if(!verify_input(repo,ctx$version_id)$ok)stop("Input integrity changed during detection")
+      detected$resource_sha256<-resource$sha256;detected$detected_at<-utc_now()
+      state$parser_proposal<-list(token=ctx$token,form_token=hash_text(paste(ctx$token,new_id(repo,"reading_draft"),sep=":")),
+        parser=detected$parser,evidence=detected,manual_fields=as.list(manual))
+      state$inspection<-NULL;state$inspection_operation<-NULL;state$preview_context<-NULL
+      tell("Detection proposals updated; not saved. Review the visible settings, then use Save and generate preview.","info")
     }))
     shiny::observeEvent(input$inspect, attempt(function() {
       ctx <- check_form()
@@ -159,7 +180,8 @@ workspace_server <- function(id, repo) {
       state$inspection_operation <- result$operation_id
       state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=ctx$config$config_id)
       shiny::updateTabsetPanel(session, "view", selected = "config")
-      tell("Preview generated and recorded in history. No scientific checks were run.")
+      feedback<-preview_feedback(result$inspection,ctx$resource_id,"Preview attempt recorded in history.")
+      tell(feedback$message,feedback$kind)
     }))
     output$notice <- shiny::renderUI({
       if (!is.null(state$notice)) shiny::div(class = paste0("alert alert-", state$notice_kind), role = "status", state$notice)
@@ -197,18 +219,22 @@ workspace_server <- function(id, repo) {
         workspace_bound_button(ns, "init_config", "Create initial configuration", selected_version(), membership$revision)))
       ctx <- current_context()
       p <- ctx$config$parsers[[ctx$resource_id]]
+      proposal<-state$parser_proposal
+      if(is.null(proposal)||!identical(proposal$token,ctx$token))proposal<-NULL
+      if(!is.null(proposal))p<-proposal$parser
       historical <- ctx$config$config_id != utils::tail(list_configurations(repo, ctx$version_id)$config_id, 1)
       archive <- tolower(tools::file_ext(ctx$resource$original_name)) == "zip"
       tabular <- is_standalone_table(ctx$resource$original_name)
       detection <- ctx$config$parser_detection[[ctx$resource_id]]
+      if(!is.null(proposal))detection<-proposal$evidence
+      labels<-c(delimiter="Delimiter",encoding="Encoding",decimal_mark="Declared decimal mark",quote="Text quoting")
       fields <- if (archive) shiny::div(class = "alert alert-info", "ZIP archives with meta.xml use their descriptor. For other ZIP archives, review and approve each table's settings under Validation.") else shiny::div(class = "parser-grid",
-        shiny::selectInput(ns("delimiter"), "Delimiter", choices = c("Comma (,)" = ",", "Semicolon (;)" = ";", "Tab" = "\t", "Pipe (|)" = "|"), selected = p$delimiter),
-        shiny::selectInput(ns("encoding"), "Encoding", choices = c("UTF-8", "windows-1252", "latin1", "UTF-16LE", "UTF-16BE"), selected = p$encoding),
-        shiny::selectInput(ns("decimal_mark"), "Declared decimal mark", choices = c("Dot (.)" = ".", "Comma (,)" = ","), selected = p$decimal_mark),
-        shiny::selectInput(ns("quote"), "Text quoting", choices = c("Double quotes" = '"', "None" = ""), selected = p$quote))
-      shiny::tagList(shiny::div(style = "display:none", shiny::textInput(ns("form_context"), NULL, value = ctx$token)),
+        lapply(names(labels),function(key)shiny::div(
+          shiny::selectInput(ns(key),labels[[key]],choices=parser_dropdown_choices(key,detection),selected=p[[key]]),
+          parser_dropdown_help(key,detection,p))))
+      shiny::tagList(shiny::div(style = "display:none", shiny::textInput(ns("form_context"), NULL, value = parser_form_token(ctx))),
         if (historical) shiny::div(class = "alert alert-info", "You are viewing a historical revision. Changes cannot be saved from this view."),
-        if (!is.null(detection) && !archive) detection_notice(detection, p),
+        if(!is.null(proposal))shiny::p(class="field-help","Unsaved detection draft. Save and generate preview confirms the visible reading settings."),
         fields, shiny::p(class = "field-help", "Settings describe how the file is read. Numbers and dates remain text in the preview."),
         shiny::div(class = "action-row", if (!historical) shiny::actionButton(ns("save"), "Save and generate preview", icon = shiny::icon("floppy-disk"), class = "btn-primary"),
           if (!historical && tabular) shiny::actionButton(ns("detect"), "Detect format", icon = shiny::icon("wand-magic-sparkles"), class = "btn-outline-secondary"),
@@ -227,6 +253,12 @@ workspace_server <- function(id, repo) {
       shiny::tagList(shiny::h2("Data as read"), shiny::span(class = "pill", paste("Revision", cfg$revision)),
         shiny::p(class = "muted", "Up to 20 rows per table. No numeric or date conversions."),
         if (x$status != "ready") shiny::div(class = "alert alert-warning", x$diagnostic),
+        if(length(x$table_outcomes))shiny::tags$table(class="table table-sm",shiny::tags$thead(shiny::tags$tr(
+          lapply(c("Table","Reading status","Explanation"),shiny::tags$th))),
+          shiny::tags$tbody(lapply(x$table_outcomes,function(t)shiny::tags$tr(lapply(list(t$member,t$status,t$reason),shiny::tags$td))))),
+        if(x$status!="ready"&&is_standalone_table(current_context()$resource$original_name))
+          shiny::div(class="alert alert-info",parser_settings_label(cfg$parsers[[input$resource]]),
+            shiny::p("Review Encoding first for decoding errors; review Delimiter and Text quoting for field-count or quote errors. Then save and generate the preview again. Original data is unchanged.")),
         shiny::tags$details(class = "context-details", shiny::tags$summary("Preview context"), shiny::p(shiny::tags$code(state$inspection$config_id)), shiny::p(shiny::tags$code(state$inspection_operation))))
     })
     output$table_selector <- shiny::renderUI({
@@ -280,17 +312,3 @@ workspace_server <- function(id, repo) {
 }
 
 workspace_empty <- function(title, detail) shiny::div(class = "empty-state", shiny::icon("seedling"), shiny::h3(title), shiny::p(detail))
-
-# Compare only detected components, not untouched decimal/quote conventions.
-detection_notice <- function(detection, parser) {
-  label <- function(separator) switch(separator, "," = "comma", ";" = "semicolon", "\t" = "tab", "|" = "pipe", "needs review")
-  known_encoding <- identical(detection$encoding$status, "detected")
-  known_delimiter <- identical(detection$delimiter$status, "detected")
-  changed <- (known_encoding && parser$encoding != detection$parser$encoding) || (known_delimiter && parser$delimiter != detection$parser$delimiter)
-  encoding <- if (known_encoding) detection$parser$encoding else "needs review"
-  separator <- if (known_delimiter) label(detection$parser$delimiter) else "needs review"
-  text <- paste0("Automatic detection: encoding ", encoding, "; delimiter ", separator, ".")
-  if (changed) text <- paste(text, "The current configuration includes manual changes to the detected settings.")
-  if (detection$status != "detected") text <- paste(text, "Incomplete or ambiguous evidence: review settings before generating a preview.")
-  shiny::div(class = if (detection$status == "detected") "alert alert-info" else "alert alert-warning", text)
-}

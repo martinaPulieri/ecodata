@@ -8,7 +8,9 @@ detect_parser(
   path,
   original_name = basename(path),
   max_sample_bytes = 1024^2,
-  quote = "\\""
+  quote = "\\"",
+  settings = NULL,
+  manual_fields = character()
 )
 }
 \arguments{
@@ -19,17 +21,21 @@ detect_parser(
 \item{max_sample_bytes}{Maximum read budget, default 1 MiB, at most 2 MiB.}
 
 \item{quote}{Existing quote convention, double quote or empty string.}
+
+\item{settings}{Optional current reading settings for draft analysis.}
+
+\item{manual_fields}{Names of explicitly chosen settings to preserve.}
 }
 \value{
 List containing parser settings, component status/evidence, detector
   version, sample hash/size and a human-readable limitation or summary.
 }
 \description{
-BOMs establish UTF-8/UTF-16 byte order; otherwise only NUL-free valid UTF-8
-is automatically accepted. Legacy encodings without a BOM are ambiguous.
+BOMs establish UTF-8/UTF-16 byte order; valid UTF-8 is accepted automatically.
+Legacy encoding candidates require explicit confirmation, even when they agree.
 A separator is selected only when exactly one comma/semicolon/tab/pipe
 candidate has consistent multi-column records in the quote-aware sample.
 Unresolved components retain defaults in this result; callers must check each
 component's status before applying it over an existing manual configuration.
-No scientific fields, date conventions or decimal meanings are inferred.
+Decimal representation evidence never converts original values.
 }

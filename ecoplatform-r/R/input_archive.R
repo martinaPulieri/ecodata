@@ -42,6 +42,7 @@ inspect_archive <- function(path, resource_id, preview_rows, max_preview_bytes, 
   nodes <- xml2::xml_find_all(root, "./*[local-name()='core' or local-name()='extension']")
   if (!length(nodes)) stop("Descriptor has no core or extension tables")
   tables <- list()
+  outcomes <- list()
   candidates <- character()
   # Validate the complete reference set before decompressing any table. A ZIP
   # member may not be read repeatedly through duplicated descriptor locations.
@@ -66,16 +67,25 @@ inspect_archive <- function(path, resource_id, preview_rows, max_preview_bytes, 
     row_type <- attr_or(node, "rowType", "")
     profile <- if (grepl("/Occurrence$", row_type)) "dwc_occurrence" else if (grepl("/Event$", row_type)) "dwc_event" else if (grepl("/(ExtendedMeasurementOrFact|MeasurementOrFact)$", row_type)) "dwc_measurement" else character()
     candidates <- unique(c(candidates, profile))
-    delimiter <- attr_or(node, "fieldsTerminatedBy", ",")
-    if (identical(delimiter, "\\t")) delimiter <- "\t"
-    quote <- attr_or(node, "fieldsEnclosedBy", '"')
-    ignore_text <- attr_or(node, "ignoreHeaderLines", "0")
-    if (!ignore_text %in% c("0", "1")) stop("Only integer zero or one declared header line is supported")
-    ignore <- as.integer(ignore_text)
-    line_attr <- xml2::xml_attr(node, "linesTerminatedBy")
-    line_separator <- if (is.na(line_attr)) NULL else switch(line_attr, "\\n" = "\n", "\\r\\n" = "\r\n", "\\r" = "\r", line_attr)
-    if (!is.null(line_separator) && !line_separator %in% c("\n", "\r\n", "\r")) stop("Unsupported linesTerminatedBy")
-    parser <- validate_parser(list(delimiter = delimiter, encoding = attr_or(node, "encoding", "UTF-8"), decimal_mark = ".", quote = quote))
+    settings <- tryCatch({
+      delimiter <- attr_or(node, "fieldsTerminatedBy", ",")
+      if (identical(delimiter, "\\t")) delimiter <- "\t"
+      quote <- attr_or(node, "fieldsEnclosedBy", '"')
+      ignore_text <- attr_or(node, "ignoreHeaderLines", "0")
+      if (!ignore_text %in% c("0", "1")) stop("Only integer zero or one declared header line is supported")
+      line_attr <- xml2::xml_attr(node, "linesTerminatedBy")
+      line_separator <- if (is.na(line_attr)) NULL else switch(line_attr, "\\n" = "\n", "\\r\\n" = "\r\n", "\\r" = "\r", line_attr)
+      if (!is.null(line_separator) && !line_separator %in% c("\n", "\r\n", "\r")) stop("Unsupported linesTerminatedBy")
+      list(parser=validate_parser(list(delimiter=delimiter,encoding=attr_or(node,"encoding","UTF-8"),decimal_mark=".",quote=quote)),
+        ignore=as.integer(ignore_text),line_separator=line_separator)
+    },error=identity)
+    if(inherits(settings,"error")) {
+      for(location in locations)outcomes[[length(outcomes)+1L]]<-list(
+        member=if(dirname(metas)==".")location else paste(dirname(metas),location,sep="/"),
+        status="unreadable",reason=conditionMessage(settings))
+      next
+    }
+    parser<-settings$parser;ignore<-settings$ignore;line_separator<-settings$line_separator
     declared_columns <- xml2::xml_attr(xml2::xml_find_all(node, "./*[local-name()='field']"), "term")
     for (location in locations) {
       check_archive_entries(data.frame(Name = location, Length = 0))
@@ -83,8 +93,15 @@ inspect_archive <- function(path, resource_id, preview_rows, max_preview_bytes, 
       member <- if (prefix == ".") location else paste(prefix, location, sep = "/")
       if (!member %in% entries$Name) stop("Declared archive member is missing")
       # Bounded member reads avoid trusting ZIP directory lengths alone.
-      raw <- read_member(path, member, max_preview_bytes)
-      table <- parse_preview(raw, parser, preview_rows, resource_id, member, header = ignore == 1L, record_separator = line_separator)
+      table <- tryCatch({
+        raw <- read_member(path, member, max_preview_bytes)
+        parse_preview(raw, parser, preview_rows, resource_id, member, header = ignore == 1L, record_separator = line_separator)
+      },error=function(e)e)
+      if(inherits(table,"error")) {
+        outcomes[[length(outcomes)+1L]]<-list(member=member,status="unreadable",reason=conditionMessage(table))
+        next
+      }
+      outcomes[[length(outcomes)+1L]]<-list(member=member,status="ready",reason="Bounded lexical preview available")
       table$member <- member
       table$row_type <- row_type
       table$declared_columns <- declared_columns
@@ -93,5 +110,9 @@ inspect_archive <- function(path, resource_id, preview_rows, max_preview_bytes, 
       tables[[length(tables) + 1L]] <- table
     }
   }
-  list(status = "ready", diagnostic = "DwC-A declaration inspected; schema confirmation and scientific checks are separate", tables = tables, schema_candidates = candidates)
+  failed<-sum(vapply(outcomes,function(o)o$status=="unreadable",logical(1)))
+  list(status=if(!length(tables))"unreadable" else if(failed)"limited" else "ready",
+    diagnostic=paste("DwC-A declaration inspected;",length(tables),"table(s) shown;",failed,
+      "unavailable. Schema confirmation and scientific checks are separate."),
+    tables=tables,table_outcomes=outcomes,schema_candidates=candidates)
 }

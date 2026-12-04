@@ -139,7 +139,8 @@ inspect_plain_archive <- function(path,resource_id,preview_rows,max_preview_byte
     diagnostic=paste("Plain ZIP lexical preview.",length(tables),"table(s) shown;",
       failed,"unavailable; member settings/header and semantic mappings require approval where unconfirmed.",
       paste(vapply(Filter(function(t)is.null(t$data),x$tables),function(t)t$reason,character(1)),collapse="; ")),
-    tables=tables,schema_candidates=character(),ignored_members=x$ignored_members)
+    tables=tables,table_outcomes=lapply(x$tables,function(t)list(member=t$member,status=t$status,reason=t$reason)),
+    schema_candidates=character(),ignored_members=x$ignored_members)
 }
 
 # A byte boundary is not EOF. Only terminated, quote-aware logical records can

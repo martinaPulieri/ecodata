@@ -51,8 +51,10 @@ Use a separate test runtime outside Dropbox.
 4. Set **Declared decimal mark** to **Comma (,)**. Controls alone save nothing.
    Click **Save and generate preview**: revision 2 appears and revision 1 remains
    selectable. Historical revisions offer no save button, and stale requests
-   are also rejected by the server. **Detect format** explicitly saves a new
-   detection revision for previously registered files.
+   are also rejected by the server. **Detect format** updates an unsaved draft
+   using current form settings. Review it and use **Save and generate preview**
+   to save a revision. Compatible legacy encoding suggestions require selection;
+   mixed decimal conventions require review. Source values remain unchanged.
 5. Check up to 20 preview rows directly below **Reading configuration**. Values such
    as station 001/002/003, value 1,5/0/<0,1 and date 03/04/25/NA/2025 must remain
    strings; numeric precision and date order are not inferred.

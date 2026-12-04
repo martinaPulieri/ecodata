@@ -1,27 +1,34 @@
 #' Detect a tabular file's encoding and separator from a bounded sample
 #'
-#' BOMs establish UTF-8/UTF-16 byte order; otherwise only NUL-free valid UTF-8
-#' is automatically accepted. Legacy encodings without a BOM are ambiguous.
+#' BOMs establish UTF-8/UTF-16 byte order; valid UTF-8 is accepted automatically.
+#' Legacy encoding candidates require explicit confirmation, even when they agree.
 #' A separator is selected only when exactly one comma/semicolon/tab/pipe
 #' candidate has consistent multi-column records in the quote-aware sample.
 #' Unresolved components retain defaults in this result; callers must check each
 #' component's status before applying it over an existing manual configuration.
-#' No scientific fields, date conventions or decimal meanings are inferred.
+#' Decimal representation evidence never converts original values.
 #' @param path Existing local file to sample; never modified.
 #' @param original_name Original filename, independent of upload temporary path.
 #' @param max_sample_bytes Maximum read budget, default 1 MiB, at most 2 MiB.
 #' @param quote Existing quote convention, double quote or empty string.
+#' @param settings Optional current reading settings for draft analysis.
+#' @param manual_fields Names of explicitly chosen settings to preserve.
 #' @return List containing parser settings, component status/evidence, detector
 #'   version, sample hash/size and a human-readable limitation or summary.
 #' @export
-detect_parser <- function(path, original_name = basename(path), max_sample_bytes = 1024^2, quote = '"') {
+detect_parser <- function(path, original_name = basename(path), max_sample_bytes = 1024^2, quote = '"',
+  settings = NULL, manual_fields = character()) {
   scalar_text(path, "path")
   scalar_text(original_name, "original_name")
   max_sample_bytes <- integer_bound(max_sample_bytes, "max_sample_bytes", 2 * 1024^2)
   parser <- default_parser(original_name)
   parser$quote <- quote
+  if(!is.null(settings))parser<-validate_parser(settings)
+  if(!is.character(manual_fields)||anyNA(manual_fields)||any(!manual_fields%in%names(parser)))stop("Invalid manual detection fields")
+  quote<-parser$quote
   validate_parser(parser)
-  result <- list(detector_version = "parser-detection-1.0", status = "needs_review", parser = parser,
+  result <- list(detector_version = "parser-detection-1.1", status = "needs_review", parser = parser,
+    manual_fields=as.list(unique(manual_fields)),
     encoding = list(status = "unresolved", method = "none"),
     delimiter = list(status = "unresolved", candidates = list()),
     sample_bytes = 0L, sample_truncated = FALSE,
@@ -46,41 +53,23 @@ detect_parser <- function(path, original_name = basename(path), max_sample_bytes
 
 # Shared byte-sample detector: archive members never need temporary extraction.
 detect_parser_sample <- function(bytes,result,sample_truncated,quote) {
+  result$detector_version<-"parser-detection-1.1"
+  manual<-unlist(result$manual_fields,use.names=FALSE)
+  result$origins<-stats::setNames(lapply(names(result$parser),function(k)if(k%in%manual)"manual" else "default"),names(result$parser))
+  result$decimal_mark<-list(status="unresolved",value=NULL,counts=list(),examples=list(),scope="sample_only")
   result$sample_bytes <- length(bytes)
   result$sample_truncated <- sample_truncated
   result$sample_sha256 <- digest::digest(bytes, algo = "sha256", serialize = FALSE)
   if (!length(bytes)) return(result)
-  prefix <- function(values) length(bytes) >= length(values) && identical(bytes[seq_along(values)], as.raw(values))
-  if (prefix(c(255,254,0,0)) || prefix(c(0,0,254,255))) {
-    result$encoding <- list(status = "unsupported", method = "bom", value = if (prefix(c(255,254,0,0))) "UTF-32LE" else "UTF-32BE")
-    result$message <- "UTF-32 BOM detected; this encoding is not supported."
-    return(result)
+  decoded<-detect_sample_encoding(bytes,sample_truncated,if("encoding"%in%manual)result$parser$encoding else NULL)
+  result$encoding<-decoded$evidence
+  result$message<-decoded$message
+  if(is.null(decoded$decoded))return(result)
+  if(result$encoding$status%in%c("detected","manual")) {
+    result$parser$encoding<-result$encoding$value
+    result$origins$encoding<-result$encoding$status
   }
-  bom <- if (prefix(c(255,254))) "UTF-16LE" else if (prefix(c(254,255))) "UTF-16BE" else if (prefix(c(239,187,191))) "UTF-8" else NULL
-  encoding <- if (is.null(bom)) "UTF-8" else bom
-  decoded <- NULL
-  trimmed <- 0L
-  # Only a truncated sample may end in a partial UTF-8 code point or UTF-16
-  # surrogate. Never trim bytes from a complete file to conceal malformed input.
-  for (tail in seq.int(0L, if (result$sample_truncated) 3L else 0L)) {
-    if (tail && !is_incomplete_unicode_tail(bytes, tail, encoding)) next
-    candidate <- if (tail) bytes[seq_len(max(0L, length(bytes) - tail))] else bytes
-    decoded <- suppressWarnings(iconv(list(candidate), from = encoding, to = "UTF-8", sub = NA, toRaw = TRUE)[[1]])
-    # iconv may optimise UTF-8 -> UTF-8 as a byte copy. Validate its output
-    # explicitly instead of treating a non-NULL conversion as proof of validity.
-    if (!is.null(decoded) && !any(decoded == as.raw(0)) && validUTF8(rawToChar(decoded))) { trimmed <- tail; break }
-    decoded <- NULL
-  }
-  if (is.null(decoded)) {
-    if (!is.null(bom)) {
-      result$encoding <- list(status = "identified_but_invalid", method = "bom", value = bom)
-      result$message <- "A BOM identifies the encoding, but the bounded sample does not decode cleanly."
-    } else result$message <- "Encoding is ambiguous or contains NUL bytes; select it manually. Legacy encodings are not guessed."
-    return(result)
-  }
-  result$encoding <- list(status = "detected", method = if (is.null(bom)) "valid_utf8" else "bom", value = encoding, trimmed_tail_bytes = trimmed)
-  result$parser$encoding <- encoding
-  text <- sub("^\ufeff", "", rawToChar(decoded))
+  text <- sub("^\ufeff", "", rawToChar(decoded$decoded$bytes))
   # A sample boundary is not EOF: a half-read record cannot disqualify another
   # separator and manufacture certainty. Keep only quote-aware terminated rows.
   if (result$sample_truncated) text <- complete_detection_prefix(text, quote)
@@ -99,16 +88,45 @@ detect_parser_sample <- function(bytes,result,sample_truncated,quote) {
   viable <- which(vapply(candidates, function(x) isTRUE(x$consistent), logical(1)))
   result$delimiter$candidates <- candidates
   if (length(viable) == 1L) {
-    result$parser$delimiter <- delimiters[viable]
+    if(!"delimiter"%in%manual) {
+      result$parser$delimiter <- delimiters[viable]
+      result$origins$delimiter<-"detected"
+    }
     result$delimiter$status <- "detected"
     result$delimiter$value <- delimiters[viable]
     result$delimiter$method <- "unique_consistent_quote_aware_candidate"
-    result$status <- "detected"
-    result$message <- "Encoding and separator detected from the bounded sample; manual overrides remain available."
+    result$status <- if(result$encoding$status%in%c("detected","manual"))"detected" else "needs_review"
   } else {
     result$status <- "partial"
     result$delimiter$status <- if (length(viable) > 1L) "ambiguous" else "unresolved"
-    result$message <- "Encoding detected; separator is ambiguous, single-column or insufficiently supported. Verify the separator."
+    result$message <- paste(result$message,"Separator is ambiguous, single-column or insufficiently supported. Verify the separator.")
+  }
+  if("delimiter"%in%manual) {
+    result$delimiter$suggested<-if(length(viable)==1L)delimiters[viable] else NULL
+    result$delimiter$evidence_status<-result$delimiter$status
+    selected<-candidates[[match(result$parser$delimiter,delimiters)]]
+    incompatible<-!is.null(selected$reason)||(length(viable)==1L&&result$parser$delimiter!=delimiters[viable])
+    result$delimiter$status<-if(incompatible)"incompatible" else "manual"
+    result$delimiter$value<-result$parser$delimiter
+    if(incompatible) {
+      result$status<-"needs_review"
+      result$message<-paste(result$message,"The manually selected delimiter conflicts with sample evidence; review it before saving.")
+    }
+  }
+  # Decimal evidence must follow the selected delimiter, including a manual
+  # override. Never analyse fields split under an unused separator proposal.
+  trial<-result$parser
+  parsed<-tryCatch(lexical_records(text,trial,21L),error=function(e)NULL)
+  if(length(parsed)>1L&&length(parsed[[1]])>1L&&all(lengths(parsed)==length(parsed[[1]]))) {
+    decimal<-detect_decimal_evidence(parsed[-1L])
+    decimal$suggested<-decimal$value
+    if("decimal_mark"%in%manual) {
+      decimal$evidence_status<-decimal$status;decimal$status<-"manual";decimal$value<-result$parser$decimal_mark
+    } else if(decimal$status=="detected") {
+      result$parser$decimal_mark<-decimal$value;result$origins$decimal_mark<-"detected"
+    }
+    result$decimal_mark<-decimal
+    if(decimal$status%in%c("mixed","ambiguous"))result$status<-"needs_review"
   }
   result
 }
@@ -165,7 +183,7 @@ complete_detection_prefix <- function(text, quote) {
 
 # Apply only supported components; preserve existing settings when evidence is
 # unresolved. Evidence is scoped to immutable resource bytes, never filenames.
-detect_registered_configuration <- function(repo, version_id, parsers, evidence = list(), resource_ids = NULL) {
+detect_registered_configuration <- function(repo, version_id, parsers, evidence = list(), resource_ids = NULL, manual_fields=list()) {
   verified <- verify_input(repo, version_id)
   if (!verified$ok) stop("Input integrity verification failed before detection")
   resources <- verified$resources
@@ -173,9 +191,12 @@ detect_registered_configuration <- function(repo, version_id, parsers, evidence 
   if (!length(resource_ids) || any(!resource_ids %in% resources$resource_id)) stop("Unknown detection resource")
   for (rid in resource_ids) {
     resource <- resources[resources$resource_id == rid, , drop = FALSE]
-    detected <- detect_parser(resource$owned_path, resource$original_name, quote = parsers[[rid]]$quote)
+    fields<-manual_fields[[rid]]
+    detected <- detect_parser(resource$owned_path, resource$original_name, settings=parsers[[rid]],
+      manual_fields=if(is.null(fields))character() else fields)
     if (detected$encoding$status == "detected") parsers[[rid]]$encoding <- detected$parser$encoding
     if (detected$delimiter$status == "detected") parsers[[rid]]$delimiter <- detected$parser$delimiter
+    if (identical(detected$decimal_mark$status,"detected")) parsers[[rid]]$decimal_mark <- detected$parser$decimal_mark
     detected$resource_sha256 <- resource$sha256
     detected$detected_at <- utc_now()
     evidence[[rid]] <- detected
@@ -198,7 +219,8 @@ redetect_configuration <- function(repo, config_id, resource_id, actor_id, expec
   rows <- list_configurations(repo, current$version_id)
   if (utils::tail(rows$config_id, 1) != config_id) stop("stale configuration; reload before detection")
   evidence <- if (is.null(current$parser_detection)) list() else current$parser_detection
-  detected <- detect_registered_configuration(repo, current$version_id, current$parsers, evidence, resource_id)
+  manual<-stats::setNames(list(parser_explicit_fields(current,resource_id,current$parsers[[resource_id]])),resource_id)
+  detected <- detect_registered_configuration(repo, current$version_id, current$parsers, evidence, resource_id,manual)
   save_configuration(repo, current$version_id, parsers = detected$parsers,
     metadata = current$metadata, schema = current$schema, parser_detection = detected$evidence,
     expected_revision = current$revision, actor_id = actor_id, expected_workspace_revision = membership)

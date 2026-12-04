@@ -34,10 +34,10 @@ select the correct year width and create a new run to assess existing data.
 
 Standalone delimited **TXT** files now share CSV/TSV automatic detection, preview,
 full reading and clarification controls. Previously registered TXT inputs can use
-**Detect format** to replace old unsupported evidence in a new revision. Reading
+**Detect format**, then **Save and generate preview**, to replace old unsupported evidence in a new revision. Reading
 settings and date-format recognition remain separate from calendar validity.
 
-New CSV/TSV uploads automatically detect supported encoding and separator when evidence is unambiguous. Detected settings and evidence are saved in revision 1. Manual controls remain available; **Detect format** redetects an already registered file into a new revision. Ambiguous legacy encodings and competing separator candidates are explicitly flagged for review. See [automatic detection](docs/user-guide/parser-detection.md).
+New CSV/TSV uploads automatically detect supported encoding and separator when evidence is unambiguous. Detected settings and evidence are saved in revision 1. **Detect format** analyses current form settings into an unsaved draft; **Save and generate preview** confirms and persists it. Legacy encoding candidates require explicit selection. Decimal evidence distinguishes unique, mixed and thousands-ambiguous conventions without changing original values. Preview notices distinguish ready, partial and unreadable outcomes. See [automatic detection](docs/user-guide/parser-detection.md).
 
 The completed Task 2A supplies versioned validation definitions,
 source-scoped mapping declarations and typed result contracts, stored in immutable
