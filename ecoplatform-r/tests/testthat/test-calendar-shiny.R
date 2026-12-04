@@ -64,7 +64,7 @@ test_that("guided Run uses the same managed calendar persistence", {
       session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
       session$setInputs(info_structure_1="single",info_fields_1="0")
       do.call(session$setInputs,stats::setNames(list("dmy-slash"),date_information$format_id(1,0)))
-      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      session$setInputs(validation_families="dates",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       id<-date_information$local$operation;validation$refresh()
       session$setInputs(validation_result=id,view="results")
       expect_true(get_validation_result(repo,id)$calendar_validation)

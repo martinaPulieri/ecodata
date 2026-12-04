@@ -39,7 +39,7 @@ test_that("Validation follows pending work from another session while Results st
     validation$refresh()
     session$flushReact()
     expect_equal(validation$local$active_operation,newer$operation_id)
-    expect_match(output$validation_panel$html,"Validation in progress")
+    expect_match(output$validation_panel$html,'aria-label="Validation progress"',fixed=TRUE)
     expect_match(output$validation_panel$html,"Cancel run")
     expect_equal(validation$summary()$run$operation_id,old$operation_id)
   })

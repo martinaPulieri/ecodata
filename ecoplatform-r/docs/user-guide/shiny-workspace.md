@@ -21,7 +21,8 @@ remain available after the session ends.
 
 The interface is in English: navigation, controls, notifications, clarification
 questions, approval summaries, removal/restoration dialogs and history headings.
-New collections default to "New data" and the operator label to "local-reviewer".
+New collection titles are generated from the uploaded filenames. The local UI
+records actions using "local-reviewer" without an operator field.
 The operator label records provenance; it is not an authenticated identity.
 
 User-provided titles, filenames, column headers, source values, evidence and
@@ -33,16 +34,20 @@ existing runtimes to SQLite v3 with a verified backup; stop older app processes 
 
 Use a separate test runtime outside Dropbox.
 
-1. Open the local URL. On a fresh runtime, all three counters should show zero.
-   Check the English tabs: **Data and configuration**, **Missing information**,
-   **Validation**, **Results** and **History**. Preview is now embedded below the
+1. Open the local URL. The workspace opens directly onto the sidebar and main tabs,
+   without summary counters.
+   Check the English tabs: **Data and configuration**, **Validation**, **Results**
+   and **History**. Preview is now embedded below the
    reading configuration; see [date-workflow.md](date-workflow.md).
-2. Under **Add data**, choose tests/fixtures/tabular/interface-demo.csv. Enter a
-   **Collection name** and **Operator**, then click **Register inputs**.
+2. Under **Add data**, choose tests/fixtures/tabular/interface-demo.csv using
+   **Local files**, then click **Register**.
    Selecting a file alone does not register it.
 3. Check the original filename and revision 1. Automatic detection should report
    UTF-8 and a semicolon delimiter. Identifiers distinguish resources with the
-   same filename; Shiny temporary paths do not replace original names.
+   same filename; Shiny temporary paths do not replace original names. The **File**
+   menu lists active files across all registered versions; selecting a file resolves
+   its version internally. The list refreshes automatically after registration,
+   removal, Undo and changes from other sessions.
 4. Set **Declared decimal mark** to **Comma (,)**. Controls alone save nothing.
    Click **Save and generate preview**: revision 2 appears and revision 1 remains
    selectable. Historical revisions offer no save button, and stale requests
@@ -58,23 +63,26 @@ Use a separate test runtime outside Dropbox.
 7. Switch file or configuration: the previous preview must clear. Generate a
    new preview explicitly. Reload the page or open a second session: inputs,
    revisions and history must remain available without rerunning operations.
-8. Select **Next** below the preview. **Missing information** opens and runs its
+8. Select **Next** below the preview. **Validation** opens and runs its
    background check with an indeterminate progress bar. Required date information
    appears as bullet points. Select date fields and confirm/change inferred formats;
-   ambiguous values require a choice. **Run validation** saves the declarations and
-   starts dates-only checks. No date-role or reason/evidence input is required.
-9. Under **Registered data**, choose an active source and **Remove from
+   ambiguous values require a choice. Choose **Checks to run** at the bottom;
+   none are selected by default. **Run validation** saves relevant declarations and
+   starts only those families. Progress appears below the same button, then Results
+   opens automatically on completion. No date-role or reason/evidence input is required.
+9. Under **Registered data**, choose a **File** and **Remove from
    workspace**. Check the exact version and retained-file/history counts.
-   **Keep in workspace** cancels. Confirm removal, then use **Undo removal** or
-   select **Removed** and **Restore to workspace**. Removed versions are
-   read-only; source hashes, configurations and history must be preserved.
+   **Keep in workspace** cancels. Confirm removal, then use **Undo removal**.
+   Removal affects the file's registered version and all files uploaded with it;
+   source hashes, configurations and history must be preserved. The simplified
+   sidebar has no Removed browser; Undo is available in the current session.
 10. Narrow the browser below 850 px. Panels should stack vertically and tables
     remain horizontally scrollable. Check that all English controls remain
     reachable and readable.
 
 ZIP archives with meta.xml use the descriptor's parser declarations. Ordinary
-ZIP collections require approval of each table's settings in **Missing
-information**; see [plain-zip.md](plain-zip.md). The preview uses the selected
+ZIP collections require approval of each table's settings in **Validation**;
+see [plain-zip.md](plain-zip.md). The preview uses the selected
 version's configuration, and the visible table follows the selected file.
 
 ## Code and related guides

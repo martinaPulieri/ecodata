@@ -101,7 +101,7 @@ test_that("guided Run saves selected formats without inventing legacy confirmati
       date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
       session$setInputs(info_structure_1="single",info_fields_1="0")
       do.call(session$setInputs,stats::setNames(list("mdy-slash"),date_information$format_id(1,0)))
-      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      session$setInputs(validation_families="dates",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       id<-date_information$local$operation
       if(is.null(id))stop(state$notice)
       run<-get_validation_run(repo,id)
@@ -158,7 +158,7 @@ test_that("explicitly clearing the last table selection removes mappings and rec
   expect_true(verify_input(repo,f$v$version_id)$ok)
 })
 
-test_that("geography-only Run persists removal of the final date selection in the same revision", {
+test_that("geography-only Run preserves unselected saved dates while saving geography", {
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("latitude,longitude,date\n45.5,12.5,03/04/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id);tid<-request$preparation$tables[[1]]$table_id
   ds<-list(list(table_id=tid,columns=c(value=2),pattern_id="dmy-slash"))
@@ -173,13 +173,12 @@ test_that("geography-only Run persists removal of the final date selection in th
       prefix<-geography_information$prefix(tid)
       values<-list(count=1,`1_label`="sampling",`1_latitude`="0",`1_longitude`="1",`1_crs_value`="EPSG:4326")
       do.call(session$setInputs,stats::setNames(values,paste0(prefix,names(values))))
-      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      session$setInputs(validation_families="geography",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       id<-date_information$local$operation;if(is.null(id))stop(state$notice)
       run<-get_validation_run(repo,id);saved<-run$frozen$configuration
       expect_equal(unlist(run$request$families),"geography")
-      expect_length(saved$metadata$date_format_selection$mapping_ids,0)
-      expect_length(saved$metadata$date_format_selection$confirmations,0)
-      expect_length(saved$validation_spec$date_mappings,0)
+      expect_identical(saved$metadata$date_format_selection,first$metadata$date_format_selection)
+      expect_identical(saved$validation_spec$date_mappings,first$validation_spec$date_mappings)
       expect_length(geographic_groups(saved),1)
       expect_equal(nrow(list_configurations(repo,f$v$version_id)),3)
       expect_length(get_configuration(repo,first$config_id)$metadata$date_format_selection$confirmations,1)

@@ -120,10 +120,10 @@ workspace_geographic_information <- function(input,output,session,repo,current_c
         spatial_margins=list(country_m=supplied("country_margin",if(is.null(old$spatial_margins$country_m))5000 else old$spatial_margins$country_m),
           coast_m=supplied("coast_margin",if(is.null(old$spatial_margins$coast_m))5000 else old$spatial_margins$coast_m)))
     })
-    saved<-save_geographic_declarations(repo,request,declarations,input$actor,TRUE,t$table_id)
+    saved<-save_geographic_declarations(repo,request,declarations,workspace_actor(input),TRUE,t$table_id)
     refresh_configs(ctx$version_id,saved$config_id);state$source_tick<-state$source_tick+1L
     state$history_tick<-state$history_tick+1L
-    shiny::updateTabsetPanel(session,"view",selected="validation")
+    shiny::updateTabsetPanel(session,"view",selected="clarifications")
     tell("Geographic confirmation saved. Select the checks and reference folder under Validation, then run validation.","info")
   }))
   collect_table<-function(t,strict=TRUE){

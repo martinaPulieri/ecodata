@@ -18,11 +18,6 @@ h2 { font-size:20px; font-weight:650; letter-spacing:-.4px; margin:0 0 8px; }
 h3 { font-size:16px; font-weight:650; margin:0 0 10px; }
 .page-intro p,.muted { color:var(--muted); margin-bottom:0; }
 .stage-badge { border:1px solid #cbdcd2; background:#eaf1eb; padding:8px 14px; border-radius:30px; color:#426353; font-size:12px; white-space:nowrap; }
-.metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:24px; }
-.metric { border:1px solid var(--line); border-radius:12px; background:#fff; padding:17px 22px; display:flex; align-items:center; justify-content:space-between; }
-.metric-label { display:block; color:var(--muted); font-size:12px; }
-.metric-value { font-size:28px; font-weight:650; line-height:1.2; }
-.metric-symbol { background:#edf4ed; width:37px; height:37px; border-radius:10px; display:grid; place-items:center; color:#6e8e76; }
 .workspace-grid { display:grid; grid-template-columns:290px minmax(0,1fr); gap:24px; align-items:start; }
 .workspace-sidebar,.workspace-main { min-width:0; }
 .surface { background:white; border:1px solid var(--line); border-radius:12px; padding:23px; }

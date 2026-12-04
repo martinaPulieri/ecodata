@@ -4,11 +4,13 @@ This R package implements local input registration, immutable configuration revi
 
 The approved guided date flow now combines **Save and generate preview** under
 **Data and configuration**, with the preview directly beneath reading settings.
-**Next** opens **Missing information**, checks in the background and displays date
-column/format choices as bullets. Formats are inferred where possible and remain
-editable; ambiguity requires a choice. **Run validation** records the selections
-and checks dates against their exact declared formats. It requires no semantic date
-role or evidence text and preserves all original values. See the
+**Next** opens **Validation**, prepares information in the background and displays
+date column/format choices. Review date/geographic fields as needed, then select
+**Checks to run** at the bottom. No checks are selected by default. **Run validation**
+records relevant selections and runs only the chosen linkage, date/calendar and/or
+geographic checks. Progress stays in Validation; completion opens the exact run in
+Results. Unselected drafts do not block or overwrite saved declarations. Original
+values are preserved. See the [validation guide](docs/user-guide/validation-results.md),
 [date workflow guide](docs/user-guide/date-workflow.md) and
 [architecture](docs/architecture/date-workflow.md).
 

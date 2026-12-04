@@ -7,7 +7,7 @@ test_that("Shiny runs the exact source selection and reads saved paginated resul
       session$flushReact()
       form <- validation$local$form
       expect_true(is.list(form))
-      session$setInputs(validation_run=list(token=current_context()$token,request_id=form$request_id))
+      session$setInputs(validation_families=c("linkage","dates"),validation_run=list(token=current_context()$token,request_id=form$request_id))
       id <- validation$local$active_operation
       expect_equal(state$validation_preferred,id)
       expect_equal(nrow(list_validation_runs(repo)),1)
@@ -34,13 +34,13 @@ test_that("stale Shiny run buttons cannot submit another source or duplicate wor
       session$setInputs(actor="tester",version=a$v$version_id,resource=a$v$resource_ids[1],config=a$cfg$config_id)
       old <- validation$local$form; oldtoken <- current_context()$token
       session$setInputs(version=b$v$version_id,resource=b$v$resource_ids[1],config=b$cfg$config_id)
-      session$setInputs(validation_run=list(token=oldtoken,request_id=old$request_id))
+      session$setInputs(validation_families=c("linkage","dates"),validation_run=list(token=oldtoken,request_id=old$request_id))
       expect_equal(nrow(list_validation_runs(repo)),0)
       expect_match(state$notice,"context")
       form <- validation$local$form
       click <- list(token=current_context()$token,request_id=form$request_id)
-      session$setInputs(validation_run=click)
-      session$setInputs(validation_run=click)
+      session$setInputs(validation_families=c("linkage","dates"),validation_run=click)
+      session$setInputs(validation_families=c("linkage","dates"),validation_run=click)
       expect_equal(nrow(list_validation_runs(repo)),1)
       expect_equal(list_validation_runs(repo)$version_id,b$v$version_id)
     })
@@ -57,7 +57,7 @@ test_that("removed-version result browsing stays available without authorising a
       validation_result=op$operation_id,validation_detail="dates",validation_page=1,validation_page_size="25",validation_filter="")
     expect_match(output$validation_details,"2020-03-15")
     expect_match(output$validation_panel$html,"Restore")
-    session$setInputs(validation_run=list(token=current_context()$token,request_id=validation$local$form$request_id))
+    session$setInputs(validation_families=c("linkage","dates"),validation_run=list(token=current_context()$token,request_id=validation$local$form$request_id))
     expect_equal(nrow(list_validation_runs(repo)),1)
   })
 })

@@ -15,7 +15,8 @@ workspace_server <- function(id, repo) {
       inspection_operation = NULL, notice = NULL, notice_kind = "info")
     tell <- function(text, kind = "success") { state$notice <- text; state$notice_kind <- kind }
     attempt <- function(fn) tryCatch(fn(), error = function(e) tell(paste("Operation not completed:", conditionMessage(e)), "danger"))
-    lifecycle <- workspace_lifecycle(input, output, session, repo, state, tell, attempt)
+    selected_version <- shiny::reactive(workspace_resource_version(repo, input$resource))
+    lifecycle <- workspace_lifecycle(input, output, session, repo, state, tell, attempt, selected_version)
     refresh_configs <- function(version, selected = NULL) {
       if (!is.null(selected)) state$config_preference <- selected
       rows <- list_configurations(repo, version)
@@ -36,37 +37,34 @@ workspace_server <- function(id, repo) {
     }, ignoreNULL = FALSE)
     shiny::observe({
       lifecycle$snapshot()
-      choices <- workspace_version_choices(repo, lifecycle$view())
-      selected <- shiny::isolate(input$version)
+      files <- workspace_file_inventory(repo, lifecycle$view())
+      choices <- stats::setNames(files$resource_id, files$label)
+      selected <- shiny::isolate(input$resource)
       preferred <- shiny::isolate(state$preferred_version)
-      use_preferred <- !is.null(preferred) && preferred %in% choices
-      if (use_preferred) selected <- preferred
+      use_preferred <- !is.null(preferred) && preferred %in% files$version_id
+      if (use_preferred) selected <- files$resource_id[match(preferred, files$version_id)]
       if (is.null(selected) || !selected %in% choices) selected <- if (length(choices)) choices[[1]] else character()
-      shiny::updateSelectInput(session, "version", choices = choices, selected = selected)
+      shiny::updateSelectInput(session, "resource", choices = choices, selected = selected)
       if (use_preferred) state$preferred_version <- NULL
     })
-    shiny::observeEvent(input$version, {
-      if (is.null(input$version) || !nzchar(input$version)) {
-        shiny::updateSelectInput(session, "resource", choices = character())
+    shiny::observeEvent(selected_version(), {
+      if (is.null(selected_version()) || !nzchar(selected_version())) {
         shiny::updateSelectInput(session, "config", choices = character())
         return()
       }
-      resources <- get_input(repo, input$version)$resources
-      choices <- stats::setNames(resources$resource_id, paste0(resources$original_name, " - ", substr(resources$resource_id, nchar(resources$resource_id) - 5, nchar(resources$resource_id))))
-      shiny::updateSelectInput(session, "resource", choices = choices, selected = resources$resource_id[1])
-      refresh_configs(input$version)
+      refresh_configs(selected_version())
     }, ignoreNULL = FALSE)
     current_context <- shiny::reactive({
       lifecycle$selected()
-      shiny::req(input$version, input$resource, input$config)
-      manifest <- get_input(repo, input$version)
+      shiny::req(selected_version(), input$resource, input$config)
+      manifest <- get_input(repo, selected_version())
       config <- get_configuration(repo, input$config)
-      shiny::req(config$version_id == input$version, input$resource %in% manifest$resources$resource_id)
-      membership <- get_workspace_state(repo, input$version)
-      list(version_id = input$version, resource_id = input$resource, config = config,
+      shiny::req(config$version_id == selected_version(), input$resource %in% manifest$resources$resource_id)
+      membership <- get_workspace_state(repo, selected_version())
+      list(version_id = selected_version(), resource_id = input$resource, config = config,
         workspace_state = membership$state, workspace_revision = membership$revision,
         resource = manifest$resources[manifest$resources$resource_id == input$resource, , drop = FALSE],
-        token = hash_text(paste(input$version, input$resource, input$config, membership$revision, sep = ":")))
+        token = hash_text(paste(selected_version(), input$resource, input$config, membership$revision, sep = ":")))
     })
     check_form <- function() {
       if (lifecycle$view() != "active" || !nrow(lifecycle$selected())) stop("The active context has changed. Reload and try again.")
@@ -76,9 +74,9 @@ workspace_server <- function(id, repo) {
       assert_workspace_active(repo, ctx$version_id, ctx$workspace_revision)
       ctx
     }
-    shiny::observeEvent(list(input$version, input$resource, input$config), {
+    shiny::observeEvent(list(selected_version(), input$resource, input$config), {
       preview <- state$preview_context
-      if(!is.null(preview)&&identical(input$version,preview$version)&&
+      if(!is.null(preview)&&identical(selected_version(),preview$version)&&
          identical(input$resource,preview$resource)&&identical(input$config,preview$config))return()
       state$inspection <- NULL
       state$inspection_operation <- NULL
@@ -94,8 +92,8 @@ workspace_server <- function(id, repo) {
       if (is.null(input$upload)) stop("Select at least one file")
       signature <- hash_text(json_text(as.list(input$upload)))
       if (identical(signature, state$registered_upload)) { tell("These files are already registered. Choose a new upload to register them again.", "info"); return() }
-      result <- register_uploaded_inputs(repo, input$upload, input$title, input$actor)
-      shiny::updateRadioButtons(session, "workspace_filter", selected = "active")
+      title <- paste(input$upload$name, collapse = ", ")
+      result <- register_uploaded_inputs(repo, input$upload, title, workspace_actor(input))
       state$registered_upload <- signature
       state$preferred_version <- result$version_id
       state$source_tick <- state$source_tick + 1L
@@ -105,15 +103,15 @@ workspace_server <- function(id, repo) {
     shiny::observeEvent(input$refresh, {
       state$source_tick <- state$source_tick + 1L
       state$history_tick <- state$history_tick + 1L
-      if (!is.null(input$version) && nzchar(input$version)) refresh_configs(input$version)
+      if (!is.null(selected_version()) && nzchar(selected_version())) refresh_configs(selected_version())
     })
     shiny::observeEvent(input$init_config, attempt(function() {
-      shiny::req(input$version)
+      shiny::req(selected_version())
       row <- lifecycle$selected()
-      if (lifecycle$view() != "active" || nrow(row) != 1L || !identical(input$version, row$version_id)) stop("Select an active version")
+      if (lifecycle$view() != "active" || nrow(row) != 1L || !identical(selected_version(), row$version_id)) stop("Select an active version")
       check_workspace_click(input$init_config, row$version_id, row$workspace_revision)
-      cfg <- save_configuration(repo, row$version_id, actor_id = input$actor, expected_workspace_revision = input$init_config$revision)
-      refresh_configs(input$version, cfg$config_id)
+      cfg <- save_configuration(repo, row$version_id, actor_id = workspace_actor(input), expected_workspace_revision = input$init_config$revision)
+      refresh_configs(selected_version(), cfg$config_id)
       tell("Initial configuration saved.")
     }))
     shiny::observeEvent(input$save, attempt(function() {
@@ -129,23 +127,23 @@ workspace_server <- function(id, repo) {
         question_id=new_id(repo,"reading_confirmation"),question_key=paste("parser",ctx$resource_id,"settings",sep=":"),
         type="parser",version_id=ctx$version_id,base_config_id=ctx$config$config_id,resource_id=ctx$resource_id,
         source_sha256=ctx$resource$sha256,answer=parsers[[ctx$resource_id]],applied_value=parsers[[ctx$resource_id]],
-        approved=TRUE,actor_id=input$actor,evidence="Reading settings confirmed with Save and generate preview",approved_at=utc_now())))
+        approved=TRUE,actor_id=workspace_actor(input),evidence="Reading settings confirmed with Save and generate preview",approved_at=utc_now())))
       state$inspection<-NULL;state$inspection_operation<-NULL
       saved <- save_configuration(repo, ctx$version_id, parsers = parsers, metadata = ctx$config$metadata,
         schema = ctx$config$schema, parser_detection = if (is.null(ctx$config$parser_detection)) list() else ctx$config$parser_detection,
-        expected_revision = ctx$config$revision, actor_id = input$actor, expected_workspace_revision = ctx$workspace_revision,
+        expected_revision = ctx$config$revision, actor_id = workspace_actor(input), expected_workspace_revision = ctx$workspace_revision,
         clarifications=receipts)
       state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=saved$config_id)
       refresh_configs(ctx$version_id, saved$config_id)
       state$source_tick <- state$source_tick + 1L
       on.exit({state$history_tick<-state$history_tick+1L},add=TRUE)
-      result<-run_workspace_inspection(repo,ctx$version_id,saved$config_id,input$actor,ctx$workspace_revision)
+      result<-run_workspace_inspection(repo,ctx$version_id,saved$config_id,workspace_actor(input),ctx$workspace_revision)
       state$inspection<-result$inspection;state$inspection_operation<-result$operation_id
       tell(paste("Revision", saved$revision, "saved and preview generated. Review the preview, then select Next."))
     }))
     shiny::observeEvent(input$detect, attempt(function() {
       ctx <- check_form()
-      saved <- redetect_configuration(repo, ctx$config$config_id, ctx$resource_id, input$actor, ctx$workspace_revision)
+      saved <- redetect_configuration(repo, ctx$config$config_id, ctx$resource_id, workspace_actor(input), ctx$workspace_revision)
       refresh_configs(ctx$version_id, saved$config_id)
       state$source_tick <- state$source_tick + 1L
       tell(paste("Detection saved in revision", saved$revision, "- review any warnings."))
@@ -156,7 +154,7 @@ workspace_server <- function(id, repo) {
       state$inspection <- NULL
       state$inspection_operation <- NULL
       on.exit({ state$history_tick <- state$history_tick + 1L }, add = TRUE)
-      result <- run_workspace_inspection(repo, ctx$version_id, ctx$config$config_id, input$actor, ctx$workspace_revision)
+      result <- run_workspace_inspection(repo, ctx$version_id, ctx$config$config_id, workspace_actor(input), ctx$workspace_revision)
       state$inspection <- result$inspection
       state$inspection_operation <- result$operation_id
       state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=ctx$config$config_id)
@@ -166,18 +164,10 @@ workspace_server <- function(id, repo) {
     output$notice <- shiny::renderUI({
       if (!is.null(state$notice)) shiny::div(class = paste0("alert alert-", state$notice_kind), role = "status", state$notice)
     })
-    output$metrics <- shiny::renderUI({
-      state$source_tick; state$history_tick
-      lifecycle$snapshot()
-      versions <- list_workspace_inputs(repo)
-      files <- if (nrow(versions)) sum(vapply(versions$version_id, function(id) nrow(get_input(repo, id)$resources), integer(1))) else 0L
-      metric <- function(label, value, icon) shiny::div(class = "metric", shiny::div(shiny::span(class = "metric-label", label), shiny::strong(class = "metric-value", value)), shiny::span(class = "metric-symbol", shiny::icon(icon)))
-      shiny::div(class = "metrics", metric("Active versions", nrow(versions), "layer-group"), metric("Active files", files, "file-lines"), metric("Recorded operations", nrow(lifecycle$operations()), "clock-rotate-left"))
-    })
     output$resource_summary <- shiny::renderUI({
-      if (!nrow(lifecycle$selected())) return(workspace_empty("No version selected", "Upload new files or select a version under Active or Removed."))
-      if (is.null(input$version) || !nzchar(input$version) || is.null(input$resource) || !nzchar(input$resource)) return(workspace_empty("Start with your files", "Upload one or more files or select a registered version."))
-      x <- get_input(repo, input$version)$resources
+      if (!nrow(lifecycle$selected())) return(workspace_empty("No file selected", "Upload local files or select a registered file."))
+      if (is.null(selected_version()) || !nzchar(selected_version()) || is.null(input$resource) || !nzchar(input$resource)) return(workspace_empty("Start with your files", "Upload one or more files or select a registered version."))
+      x <- get_input(repo, selected_version())$resources
       x <- x[x$resource_id == input$resource, , drop = FALSE]
       shiny::req(nrow(x) == 1L)
       shiny::tagList(shiny::div(class = "file-title", shiny::span(class = "file-icon", shiny::icon("file-lines")),
@@ -189,29 +179,29 @@ workspace_server <- function(id, repo) {
     output$parser_form <- shiny::renderUI({
       lifecycle$configurations()
       if (!nrow(lifecycle$selected())) return(NULL)
-      shiny::req(input$version)
-      membership <- get_workspace_state(repo, input$version)
+      shiny::req(selected_version())
+      membership <- get_workspace_state(repo, selected_version())
       if (membership$state == "removed") {
-        rows <- list_configurations(repo, input$version)
+        rows <- list_configurations(repo, selected_version())
         details <- if (nrow(rows)) {
           ctx <- current_context()
           p <- ctx$config$parsers[[ctx$resource_id]]
-          if (tolower(tools::file_ext(ctx$resource$original_name)) == "zip") shiny::p("ZIP archives with meta.xml use their descriptor. For other ZIP archives, review and approve each table's settings under Missing information.")
+          if (tolower(tools::file_ext(ctx$resource$original_name)) == "zip") shiny::p("ZIP archives with meta.xml use their descriptor. For other ZIP archives, review and approve each table's settings under Validation.")
           else shiny::p(paste("Encoding:", p$encoding, "- Delimiter:", if (p$delimiter == "\t") "tab" else p$delimiter,
             "- Decimal mark:", p$decimal_mark, "- Text quoting:", p$quote))
         } else shiny::p("No configuration recorded.")
         return(shiny::tagList(shiny::div(class = "alert alert-info",
           "Removed version: read-only access. Configurations and history are preserved. Restore the version to generate previews or save changes."), details))
       }
-      if (!nrow(list_configurations(repo, input$version))) return(shiny::tagList(shiny::p("No configuration available."),
-        workspace_bound_button(ns, "init_config", "Create initial configuration", input$version, membership$revision)))
+      if (!nrow(list_configurations(repo, selected_version()))) return(shiny::tagList(shiny::p("No configuration available."),
+        workspace_bound_button(ns, "init_config", "Create initial configuration", selected_version(), membership$revision)))
       ctx <- current_context()
       p <- ctx$config$parsers[[ctx$resource_id]]
       historical <- ctx$config$config_id != utils::tail(list_configurations(repo, ctx$version_id)$config_id, 1)
       archive <- tolower(tools::file_ext(ctx$resource$original_name)) == "zip"
       tabular <- is_standalone_table(ctx$resource$original_name)
       detection <- ctx$config$parser_detection[[ctx$resource_id]]
-      fields <- if (archive) shiny::div(class = "alert alert-info", "ZIP archives with meta.xml use their descriptor. For other ZIP archives, review and approve each table's settings under Missing information.") else shiny::div(class = "parser-grid",
+      fields <- if (archive) shiny::div(class = "alert alert-info", "ZIP archives with meta.xml use their descriptor. For other ZIP archives, review and approve each table's settings under Validation.") else shiny::div(class = "parser-grid",
         shiny::selectInput(ns("delimiter"), "Delimiter", choices = c("Comma (,)" = ",", "Semicolon (;)" = ";", "Tab" = "\t", "Pipe (|)" = "|"), selected = p$delimiter),
         shiny::selectInput(ns("encoding"), "Encoding", choices = c("UTF-8", "windows-1252", "latin1", "UTF-16LE", "UTF-16BE"), selected = p$encoding),
         shiny::selectInput(ns("decimal_mark"), "Declared decimal mark", choices = c("Dot (.)" = ".", "Comma (,)" = ","), selected = p$decimal_mark),
@@ -282,7 +272,7 @@ workspace_server <- function(id, repo) {
       check_form,state,refresh_configs,tell,attempt)
     validation <- workspace_validation(input,output,session,repo,current_context,state,tell,attempt)
     date_information <- workspace_date_information(input,output,session,repo,current_context,
-      check_form,state,refresh_configs,tell,attempt)
+      check_form,state,refresh_configs,tell,attempt,validation)
     geography_information <- workspace_geographic_information(input,output,session,repo,current_context,
       check_form,state,refresh_configs,tell,attempt,shiny::reactive(date_information$local$request))
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)

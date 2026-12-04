@@ -12,7 +12,7 @@ date_mapping_structure <- function(mapping) {
 
 # Approved date workflow. Background preparation never shares a SQLite handle.
 workspace_date_information <- function(input,output,session,repo,current_context,
-  check_form,state,refresh_configs,tell,attempt) {
+  check_form,state,refresh_configs,tell,attempt,validation) {
   ns<-session$ns
   local<-shiny::reactiveValues(request=NULL,token=NULL,process=NULL,status="idle",
     error=NULL,request_id=NULL,submitted=FALSE,operation=NULL)
@@ -66,7 +66,11 @@ workspace_date_information <- function(input,output,session,repo,current_context
         shiny::div(class="progress-bar progress-bar-striped progress-bar-animated active",style="width:100%"))) else
       if(local$status=="failed")shiny::div(class="alert alert-danger",role="alert",local$error,
         shiny::p("Return to Data and configuration, correct the reading settings and select Next again.")) else
-      if(is.null(local$request))shiny::p("Save and generate a preview under Data and configuration, then select Next to check missing information.") else {
+      if(is.null(local$request)) {
+        run<-validation$local$active_run
+        if(!is.null(run)&&run$status%in%c("queued","running"))shiny::p("Validation is running. Follow its progress below.") else
+          shiny::p("Save and generate a preview under Data and configuration, then select Next to review required information.")
+      } else {
         ts<-tables()
         shiny::tagList(shiny::p(class="muted","Information check complete. Select date columns and their formats."),
           shiny::h3("Required information"),shiny::tags$ul(class="date-requirements",lapply(seq_along(ts),function(i){
@@ -90,19 +94,21 @@ workspace_date_information <- function(input,output,session,repo,current_context
           })),
           if(length(Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,local$request$questions)))
             shiny::tags$details(shiny::tags$summary("Other reading or relationship information"),shiny::uiOutput(ns("clarification_panel"))),
-          shiny::p(class="field-help","Select the required date columns and format, or choose No date fields. Run validation saves these choices and checks date formats and calendar validity. Original values remain unchanged."))
+          shiny::p(class="field-help","Choose checks below. Date checks require date columns and formats, or an explicit No date fields selection. Unselected checks do not require these fields. Original values remain unchanged."))
       }
-    shiny::tagList(shiny::h2("Missing information"),content)
+    shiny::tagList(shiny::h2("Validation"),content)
   })
   shiny::observe({
     ctx<-current_context()
-    if(is.null(local$request)||local$status!="ready") {
+    run<-validation$local$active_run
+    pending<-!is.null(run)&&run$status%in%c("queued","running")
+    if((is.null(local$request)||local$status!="ready")&&!pending) {
       session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=FALSE,disabled=TRUE,
         input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
       return()
     }
     session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=TRUE,
-      disabled=local$submitted||ctx$workspace_state!="active",
+      disabled=local$submitted||pending||ctx$workspace_state!="active",
       input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
   })
   # Register dependent format outputs once per prepared table. Format changes do
@@ -172,31 +178,31 @@ workspace_date_information <- function(input,output,session,repo,current_context
        !identical(payload$request_id,local$request_id))stop("Date information context has changed; select Next again")
     pending<-list_pending_operations(repo)
     if(any(pending$version_id==ctx$version_id & pending$operation_type=="validation"))stop("A validation run is already queued or running")
+    families<-validation_selected_families(input$validation_families)
     ts<-tables()
-    for(i in seq_along(ts))if(ts[[i]]$status=="complete"&&
+    for(i in seq_along(ts))if("dates"%in%families&&ts[[i]]$status=="complete"&&
       !identical(input[[paste0("info_structure_",i)]],"none")&&date_mapping_ui_conflict(ctx$config,ts[[i]]$table_id))
       stop("Multiple saved date groups cannot be edited together in this form; the saved groups have not been changed")
-    declarations<-collect_date_selections(input,ts,format_id)
-    geography<-if(is.function(state$geography_collect))state$geography_collect(TRUE) else list(declarations=list(),replace_table_ids=character(),ready=FALSE)
-    metadata<-geographic_draft_metadata(ctx$config,geography,input$actor)
-    families<-c(if(length(declarations))"dates",if(isTRUE(geography$ready)||length(geographic_groups(ctx$config)))"geography")
-    if(!length(families))stop("Select date or geographic fields before running validation")
-    replacement_tables<-vapply(Filter(function(t)t$status=="complete",ts),`[[`,character(1),"table_id")
+    declarations<-if("dates"%in%families)collect_date_selections(input,ts,format_id) else list()
+    geography<-if("geography"%in%families&&is.function(state$geography_collect))state$geography_collect(TRUE) else list(declarations=list(),replace_table_ids=character(),ready=FALSE)
+    metadata<-geographic_draft_metadata(ctx$config,geography,workspace_actor(input))
+    replacement_tables<-if("dates"%in%families)vapply(Filter(function(t)t$status=="complete",ts),`[[`,character(1),"table_id") else character()
     saved_date_tables<-vapply(Filter(function(m)!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings),
       function(m)m$table$table_id,character(1))
     save_dates<-length(declarations)>0L||any(saved_date_tables%in%replacement_tables)
-    saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,input$actor,
+    saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,workspace_actor(input),
       replace_table_ids=replacement_tables,geographic_draft=geography) else ctx$config
     if(!save_dates&&length(geography$replace_table_ids))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
-      metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=input$actor,
+      metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=workspace_actor(input),
       expected_workspace_revision=ctx$workspace_revision)
-    op<-submit_validation_run(repo,ctx$version_id,saved$config_id,input$actor,local$request_id,
+    op<-submit_validation_run(repo,ctx$version_id,saved$config_id,workspace_actor(input),local$request_id,
       ctx$workspace_revision,families=families,reference_root=input$validation_reference_root)
-    local$submitted<-TRUE;local$operation<-op$operation_id;state$validation_preferred<-op$operation_id
+    local$submitted<-TRUE;local$operation<-op$operation_id
+    watch_validation_run(state,ctx,op$operation_id)
     refresh_configs(ctx$version_id,saved$config_id);state$source_tick<-state$source_tick+1L
     start_validation_worker(repo,op$operation_id);state$history_tick<-state$history_tick+1L
-    shiny::updateTabsetPanel(session,"view",selected="validation")
-    tell("Selected fields and Geodetic Datum registered. Validation is running; follow its progress below.","info")
+    validation$refresh()
+    tell("Selected checks submitted. Follow validation progress below; Results will open when the run finishes.","info")
   }))
   list(local=local,poll=poll,format_id=format_id)
 }

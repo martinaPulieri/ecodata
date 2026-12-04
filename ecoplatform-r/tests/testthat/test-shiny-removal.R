@@ -29,15 +29,15 @@ test_that("old cancellation and selection round trips cannot confirm a newer dia
   a <- register_fixture(repo)
   b <- register_fixture(repo)
   shiny::testServer(workspace_server, args = list(repo = repo), {
-    session$setInputs(actor = "tester", version = a$version_id, remove = 1)
+    session$setInputs(actor = "tester", resource = a$resource_ids[1], remove = 1)
     first <- state$pending_removal$request_id
     session$setInputs(cancel_remove = first)
     session$setInputs(remove = 2)
     second <- state$pending_removal$request_id
     session$setInputs(cancel_remove = first)
     expect_equal(state$pending_removal$request_id, second)
-    session$setInputs(version = b$version_id)
-    session$setInputs(version = a$version_id, confirm_remove = second)
+    session$setInputs(resource = b$resource_ids[1])
+    session$setInputs(resource = a$resource_ids[1], confirm_remove = second)
     expect_equal(get_workspace_state(repo, a$version_id)$state, "active")
   })
 })
@@ -76,10 +76,10 @@ test_that("Shiny rejects selection changes and stale dialog tokens", {
     session$setInputs(actor = "tester", version = v$version_id, resource = v$resource_ids[1], config = cfg$config_id)
     session$setInputs(remove = 1)
     token <- state$pending_removal$request_id
-    session$setInputs(version = sibling$version_id)
+    session$setInputs(resource = sibling$resource_ids[1])
     session$setInputs(confirm_remove = token)
     expect_equal(nrow(list_workspace_inputs(repo)), 2L)
-    session$setInputs(version = v$version_id, remove = 2)
+    session$setInputs(resource = v$resource_ids[1], remove = 2)
     session$setInputs(confirm_remove = token)
     expect_equal(nrow(list_workspace_events(repo, v$version_id)), 0L)
     expect_match(state$notice, "context")
@@ -111,8 +111,8 @@ test_that("delayed initial, restore and undo clicks never follow a changed selec
   a <- register_fixture(repo)
   b <- register_fixture(repo)
   shiny::testServer(workspace_server, args = list(repo = repo), {
-    session$setInputs(actor = "tester", version = a$version_id)
-    session$setInputs(version = b$version_id)
+    session$setInputs(actor = "tester", resource = a$resource_ids[1])
+    session$setInputs(resource = b$resource_ids[1])
     session$setInputs(init_config = 0L)
     expect_equal(nrow(list_configurations(repo, b$version_id)), 0L)
     session$setInputs(init_config = list(version_id = a$version_id, revision = 0L))
@@ -134,7 +134,7 @@ test_that("restore preference survives the browser's delayed Active radio update
   register_fixture(repo)
   set_workspace_state(repo, a$version_id, "removed", 0L, "rm-pref", "tester")
   shiny::testServer(workspace_server, args = list(repo = repo), {
-    session$setInputs(actor = "tester", workspace_filter = "removed", version = a$version_id)
+    session$setInputs(actor = "tester", workspace_filter = "removed", resource = a$resource_ids[1])
     session$setInputs(restore = list(version_id = a$version_id, revision = 1L))
     expect_equal(state$preferred_version, a$version_id)
     session$setInputs(workspace_filter = "active")

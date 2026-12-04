@@ -9,7 +9,7 @@
    below **Reading configuration**, with original text preserved. Historical
    revisions offer **Preview saved revision** without saving changes.
 3. Review the preview and select **Next** at the bottom right. The app opens
-   **Missing information** and checks the tables in a separate process. An
+   **Validation** and checks the tables in a separate process. An
    indeterminate progress bar remains visible while the check runs; it does not
    claim a percentage when the total work is unknown. Switching context discards
    the old preparation. Errors are displayed with a return-to-configuration action.
@@ -21,10 +21,11 @@
    entirely blank. For example, `15/03/2020` supports a DMY suggestion, whereas
    `03/04/2020` by itself cannot distinguish DMY from MDY. Mixed formats do not
    silently become one declaration. Select the expected format to check against.
-6. Select **Run validation** at the bottom right. It saves the selected fields and
-   formats in a new immutable revision and queues **dates only** using that exact
-   revision. The existing Validation and Results screens show progress and saved
-   classifications; those screens have not been redesigned in this change.
+6. Under **Checks to run**, explicitly select **Date formats and calendar validity**
+   (and any other needed families). None are selected by default. **Run validation**
+   saves relevant fields/formats and queues only selected checks using an exact
+   snapshot. Follow progress on the same tab; Results opens automatically on completion.
+   Unselected draft fields do not block other checks or alter their saved mappings.
 
 There is no Date role or Reason/evidence input. Technical provenance records the
 explicit selection, operator and revision automatically; the internal neutral

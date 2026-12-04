@@ -79,7 +79,7 @@ test_that("Shiny offers partial component structures and Run persists the select
         expect_false(grepl("Day field",html,fixed=TRUE))
         pattern<-if(structure=="split-year")"split-year" else "split-month-year"
         do.call(session$setInputs,stats::setNames(list(pattern),date_information$format_id(1,"components")))
-        session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+        session$setInputs(validation_families="dates",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
         id<-date_information$local$operation
         expect_false(is.null(id))
         if(!is.null(id)) {

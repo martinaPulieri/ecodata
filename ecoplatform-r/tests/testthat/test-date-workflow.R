@@ -64,7 +64,7 @@ test_that("Next prepares in a real background process and Run saves an override 
       expect_equal(chosen,"YYYY-MM-DD")
       session$setInputs(info_fields_1="1")
       run_click<-list(token=current_context()$token,request_id=date_information$local$request_id)
-      session$setInputs(date_run=run_click)
+      session$setInputs(validation_families="dates",date_run=run_click)
       id<-date_information$local$operation
       expect_false(is.null(id))
       run<-get_validation_run(repo,id)
@@ -74,7 +74,7 @@ test_that("Next prepares in a real background process and Run saves an override 
       rows<-query_validation_details(repo,id,"dates")$records
       expect_equal(rows[[1]]$status,"unrecognised")
       expect_equal(rows[[2]]$status,"recognised")
-      session$setInputs(date_run=run_click)
+      session$setInputs(validation_families="dates",date_run=run_click)
       expect_equal(nrow(list_validation_runs(repo)),1L)
       expect_equal(nrow(list_configurations(repo,f$v$version_id)),2L)
       expect_true(all(verify_input(repo,f$v$version_id)$resources$ok))

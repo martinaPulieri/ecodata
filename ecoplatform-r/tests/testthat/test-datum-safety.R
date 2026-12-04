@@ -46,7 +46,7 @@ test_that("date and projected selections share one revision and one idempotent R
       v<-list(count=1,`1_label`="sampling",`1_x`="0",`1_y`="1",`1_locality`="2",`1_crs_value`="EPSG:3003")
       do.call(session$setInputs,stats::setNames(v,paste0(p,names(v))))
       click<-list(token=current_context()$token,request_id=date_information$local$request_id)
-      session$setInputs(date_run=click)
+      session$setInputs(validation_families=c("dates","geography"),date_run=click)
       runs<-list_validation_runs(repo)
       expect_equal(nrow(runs),1)
       if(nrow(runs)) {
@@ -56,7 +56,7 @@ test_that("date and projected selections share one revision and one idempotent R
         expect_equal(query_validation_details(repo,run$operation_id,"geography")$total,1)
         expect_length(run$frozen$configuration$metadata$date_format_selection$mapping_ids,1)
       }
-      session$setInputs(date_run=click)
+      session$setInputs(validation_families=c("dates","geography"),date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),1)
       expect_equal(nrow(list_configurations(repo,f$v$version_id)),2)
     })

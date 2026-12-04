@@ -47,7 +47,7 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
     columns<-d$columns
     if(is.list(columns))columns<-unlist(columns,use.names=TRUE)
     new_date_mapping(table$schema,paste0("declared-date:",table$table_id,":",paste(columns,collapse="-")),
-      "date_field",columns,"user",actor_id,"Date field and format selected in Missing information",
+      "date_field",columns,"user",actor_id,"Date field and format selected in Validation",
       TRUE,declared_pattern=d$pattern_id)
   })
   ids<-vapply(mappings,`[[`,character(1),"mapping_id")

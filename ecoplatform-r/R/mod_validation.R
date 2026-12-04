@@ -2,17 +2,21 @@
 # submission token and result selection. No table scanning occurs in Run handlers.
 workspace_validation <- function(input,output,session,repo,current_context,state,tell,attempt) {
   ns<-session$ns
-  local<-shiny::reactiveValues(form=NULL,submitted_key=NULL,active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL,families_seen=FALSE)
+  local<-shiny::reactiveValues(form=NULL,submitted_key=NULL,active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL,selection_context=NULL)
   calendar<-workspace_calendar_results(input,output,session,repo,local)
-  shiny::observeEvent(input$validation_families,{
-    if(length(input$validation_families))local$families_seen<-TRUE
+  # A file changes before its configuration selector echoes back from the browser.
+  # Expire navigation/choices on that raw identity, even while context is invalid.
+  shiny::observeEvent(input$resource,{
+    if(!identical(input$resource,shiny::isolate(local$selection_context))) {
+      local$selection_context<-input$resource
+      shiny::updateCheckboxGroupInput(session,"validation_families",selected=character())
+      state$validation_watch<-NULL
+    }
   },ignoreNULL=FALSE)
   shiny::observeEvent(current_context()$token,{
     ctx<-current_context()
     local$form<-list(token=ctx$token,request_id=new_id(repo,"validation_request"))
     local$submitted_key<-NULL;local$active_operation<-NULL;local$active_run<-NULL
-    shiny::updateCheckboxGroupInput(session,"validation_families",selected=c("linkage","dates",
-      if(length(geographic_groups(ctx$config)))"geography"))
   },ignoreInit=FALSE)
   refresh<-function(){
     refresh_validation_workers(repo)
@@ -21,10 +25,21 @@ workspace_validation <- function(input,output,session,repo,current_context,state
     local$runs<-rows
     pending<-rows$operation_id[rows$status%in%c("queued","running")]
     active<-if(length(pending))pending[1] else if(nrow(rows))rows$operation_id[1] else NULL
+    watch<-shiny::isolate(state$validation_watch)
+    if(!is.null(watch)&&(!identical(watch$version_id,ctx$version_id)||!identical(watch$resource_id,ctx$resource_id))) {
+      state$validation_watch<-NULL;watch<-NULL
+    }
+    if(!is.null(watch)&&watch$operation_id%in%rows$operation_id)active<-watch$operation_id
     intents<-list_pending_operations(repo)
     local$legacy<-intents[intents$version_id==ctx$version_id & intents$operation_type=="validation" & !intents$operation_id%in%rows$operation_id,,drop=FALSE]
     local$active_operation<-active
     local$active_run<-if(is.null(active))NULL else get_validation_run(repo,active)
+    finished<-!is.null(watch)&&identical(active,watch$operation_id)&&
+      !local$active_run$status%in%c("queued","running")
+    if(finished) {
+      state$validation_watch<-NULL
+      if(local$active_run$status%in%c("completed","completed_with_limitations"))state$validation_preferred<-watch$operation_id
+    }
     submitted<-shiny::isolate(local$submitted_key)
     if(!is.null(submitted)&&!is.null(shiny::isolate(local$active_run))&&
        !shiny::isolate(local$active_run$status)%in%c("queued","running")) {
@@ -41,6 +56,8 @@ workspace_validation <- function(input,output,session,repo,current_context,state
       local$select_state<-select_state
     }
     if(!is.null(preferred)&&(identical(shiny::isolate(input$validation_result),preferred)||!preferred%in%rows$operation_id))state$validation_preferred<-NULL
+    if(finished&&local$active_run$status%in%c("completed","completed_with_limitations"))
+      shiny::updateTabsetPanel(session,"view",selected="results")
   }
   shiny::observe({shiny::invalidateLater(800,session);current_context();shiny::isolate(refresh())})
 
@@ -60,14 +77,12 @@ workspace_validation <- function(input,output,session,repo,current_context,state
       existing<-get_operation(repo,pending$operation_id[1])$operation$request_id
       if(existing!=input$validation_run$request_id)stop("A validation run for this version is already queued or running")
     }
-    families<-input$validation_families
-    if(is.null(families)&&!isTRUE(local$families_seen))families<-c("linkage","dates",if(length(geographic_groups(ctx$config)))"geography")
-    if(!length(families))stop("Select at least one check family")
-    op<-submit_validation_run(repo,ctx$version_id,ctx$config$config_id,input$actor,
+    families<-validation_selected_families(input$validation_families)
+    op<-submit_validation_run(repo,ctx$version_id,ctx$config$config_id,workspace_actor(input),
       input$validation_run$request_id,ctx$workspace_revision,families=families,
       reference_root=if(is.null(input$validation_reference_root))NULL else input$validation_reference_root)
     local$submitted_key<-input$validation_run$request_id;local$active_operation<-op$operation_id
-    state$validation_preferred<-op$operation_id
+    watch_validation_run(state,ctx,op$operation_id)
     start_validation_worker(repo,op$operation_id)
     state$history_tick<-state$history_tick+1L
     refresh()
@@ -78,7 +93,7 @@ workspace_validation <- function(input,output,session,repo,current_context,state
     ctx<-current_context();payload<-input$validation_legacy_cancel
     if(!is.list(payload)||!identical(payload$token,ctx$token)||!payload$operation_id%in%local$legacy$operation_id)
       stop("The legacy validation context has changed")
-    cancel_validation_run(repo,payload$operation_id,input$actor);refresh()
+    cancel_validation_run(repo,payload$operation_id,workspace_actor(input));refresh()
     state$history_tick<-state$history_tick+1L;tell("Legacy intent cancelled. Submit a new validation run with an exact snapshot.","info")
   }))
   check_run_action<-function(payload){
@@ -89,29 +104,22 @@ workspace_validation <- function(input,output,session,repo,current_context,state
   }
   shiny::observeEvent(input$validation_cancel,attempt(function(){
     run<-check_run_action(input$validation_cancel)
-    updated<-cancel_validation_run(repo,run$operation_id,input$actor);refresh()
+    updated<-cancel_validation_run(repo,run$operation_id,workspace_actor(input));refresh()
     state$history_tick<-state$history_tick+1L
     tell(if(updated$status%in%c("queued","running","cancelled"))"Cancellation requested. Partial scientific results will not be accepted." else
       "The run had already finished. Its saved results remain available.","info")
   }))
   shiny::observeEvent(input$validation_recover,attempt(function(){
     run<-check_run_action(input$validation_recover)
-    recover_validation_run(repo,run$operation_id,input$actor);refresh()
+    recover_validation_run(repo,run$operation_id,workspace_actor(input));refresh()
     state$history_tick<-state$history_tick+1L;tell("Stopped worker recorded as interrupted. Submit a new run to retry.","info")
   }))
   output$validation_panel<-shiny::renderUI({
-    ctx<-current_context();form<-local$form;run<-local$active_run
+    ctx<-current_context();run<-local$active_run
     pending<-!is.null(run)&&run$status%in%c("queued","running")
     legacy<-local$legacy
-    shiny::tagList(shiny::h2("Run validation"),
-      shiny::p(paste("Selected revision",ctx$config$revision,"\u2014 all files in this source version.")),
-      shiny::p("Selected checks run independently in the background. Geographic checks include coordinate form, ranges, country and declared environment consistency."),
-      shiny::p(paste(length(geographic_groups(ctx$config)),"saved geographic group(s). Review any stale or missing declarations before running.")),
-      shiny::div(class="alert alert-info","Review field assignments and confirm date formats under Missing information. Date format matching and calendar validity are saved separately under Results for this run's exact configuration and calendar policy."),
-      shiny::div(class="action-row",
-        if(ctx$workspace_state=="active"&&!is.null(form))validation_bound_button(ns,"validation_run",
-          if(pending)"Validation in progress" else "Run validation",list(token=ctx$token,request_id=form$request_id),pending||nrow(legacy)>0L,"btn-primary"),
-        shiny::actionButton(ns("validation_review"),"Review mappings and missing information",class="btn-outline-secondary")),
+    if(is.null(run)&&!nrow(legacy)&&ctx$workspace_state=="active")return(NULL)
+    shiny::tagList(
       if(ctx$workspace_state!="active")shiny::p("Restore this version to run new validation. Saved results remain available under Results."),
       if(nrow(legacy))shiny::div(class="alert alert-warning",
         shiny::p("An older validation intent has no frozen request. Cancel it explicitly before submitting a new run; its history will be preserved."),

@@ -9,23 +9,26 @@ outside Dropbox/OneDrive. Older versions cannot open a v3 runtime.
 
 ## Run a check
 
-For the new guided **date-format** workflow, use **Save and generate preview**,
-**Next**, select date fields/formats, then **Run validation** under Missing
-information. This runs dates only and compares each value to its declared format;
-see [date-workflow.md](date-workflow.md). The general Validation tab below retains
-its existing combined linkage/date behaviour for other saved configurations.
-
-1. Register/select a source version and a saved reading configuration.
-2. Under **Missing information**, review any required technical settings or
-   date/relationship mappings. Suggestions are drafts: review an exact answer,
-   then **Approve and save** to create a new configuration revision.
-3. Open **Validation** and check the displayed revision. A run covers **all files
-   in this source version**, using that exact revision. Usable descriptor mappings
-   are resolved automatically; unknown or unconfirmed roles remain unevaluated.
-4. Select **Run validation**. Linkage and date-pattern progress are shown separately.
-   The worker runs outside the interactive request; other tabs remain usable.
-5. Open **Results** and select the saved run. Read the coverage explanations as
-   well as the counts. Completed means execution finished, not that the data passed.
+1. Select a **File** and reading configuration under **Data and configuration**.
+   Use **Save and generate preview**, then **Next** to open **Validation**.
+2. Review date columns/formats and geographic fields as needed. The former
+   Missing information tab is now named Validation; there is one validation tab
+   and one visible Run button.
+3. At the bottom, select **Checks to run**: occurrence–measurement linkage,
+   date formats/calendar validity, and/or coordinates/geographic consistency.
+   Checkboxes start unchecked and reset when switching files. Selecting geography
+   reveals the optional local reference-folder setting.
+4. Select **Run validation**. An empty selection reports an error without saving
+   or submitting work. Only selected families execute; unselected families neither
+   require their draft fields nor overwrite their saved declarations. A run covers
+   **all files in the selected file's source version**, using an exact saved snapshot.
+5. Follow the progress bar and check-stage details on **Validation**. The worker
+   runs outside the interactive request; other tabs remain usable. On completion,
+   including completion with limitations, **Results** opens the submitted run once.
+   Failures/cancellations remain visible in Validation. Switching files cancels
+   automatic navigation for the previous file's run.
+6. Read coverage explanations as well as counts. Completed means execution
+   finished, not that the data passed. Earlier runs remain selectable in Results.
 
 **Cancel run** requests cooperative cancellation and discards partial scientific
 results. Queued runs cancel immediately. If a worker stops unexpectedly, **Recover
@@ -64,9 +67,9 @@ These limits are disclosed rather than presenting a bounded preview as a full ru
 Background execution is available, but a production workload/concurrency envelope
 has not yet been qualified.
 
-Saved results survive restart, parser revisions and reversible removal. Under
-**Removed**, select the version and inspect **Results**. Restore it before running
-new validation. Removal is blocked while any operation is queued or running.
+Saved results survive restart, parser revisions and reversible removal. Use
+**Undo removal** to restore a just-removed version before browsing it in the
+simplified workspace. Removal is blocked while any operation is queued or running.
 Original files are never corrected, converted, merged or deleted by validation.
 
 ## Synthetic demonstration

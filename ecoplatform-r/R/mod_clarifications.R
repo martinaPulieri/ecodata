@@ -163,9 +163,9 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
       source_repair=list(note=input$clarify_note))
     local$draft<-NULL
     evidence<-input$clarify_evidence
-    if(is.null(evidence)||!nzchar(evidence))evidence<-"Settings explicitly selected and approved in Missing information"
+    if(is.null(evidence)||!nzchar(evidence))evidence<-"Settings explicitly selected and approved in Validation"
     local$draft<-preview_clarification_answer(repo,local$request,q$question_id,
-      answer,evidence,input$actor)
+      answer,evidence,workspace_actor(input))
     shiny::showModal(shiny::modalDialog(title="Approve this answer",
       shiny::p("Review the values: they will be saved in a new revision. Closing or cancelling applies nothing."),
       shiny::tags$pre(clarification_review_text(local$draft)),
@@ -181,7 +181,7 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
   shiny::observeEvent(input$clarify_approve,attempt(function() {
     ctx<-check_form();draft<-local$draft
     if(is.null(draft))stop("No answer awaiting approval")
-    if(!identical(input$actor,draft$actor_id))stop("The operator has changed: review the answer")
+    if(!identical(workspace_actor(input),draft$actor_id))stop("The operator has changed: review the answer")
     if(!identical(ctx$config$config_id,draft$config_id)||
        !identical(ctx$resource_id,draft$question$resource_id))stop("Context changed: review the answer")
     saved<-approve_clarification_answer(repo,draft,TRUE)
