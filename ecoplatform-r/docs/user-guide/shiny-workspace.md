@@ -65,11 +65,15 @@ Use a separate test runtime outside Dropbox.
 7. Switch file or configuration: the previous preview must clear. Generate a
    new preview explicitly. Reload the page or open a second session: inputs,
    revisions and history must remain available without rerunning operations.
-8. Select **Next** below the preview. **Validation** opens and runs its
-   background check with an indeterminate progress bar. Required date information
-   appears as bullet points. Select date fields and confirm/change inferred formats;
-   ambiguous values require a choice. Choose **Checks to run** at the bottom;
-   none are selected by default. **Run validation** saves relevant declarations and
+8. Select **Next** below the preview. **Validation** opens without starting
+   missing-information preparation. Choose **Checks to run** at the top; none are
+   selected by default. Each selection prepares only its relevant information.
+   Dates request date fields/formats, geography requests coordinate information,
+   duplicates request optional IDs/scientific fields, and text structure requires
+   no semantic mapping. Duplicate-only/geography-only review does not infer date
+   formats. Deselecting a check hides its fields; compatible drafts and cached
+   preparation remain available for the same file/configuration. Rapid changes
+   cancel obsolete workers. **Run validation** saves relevant declarations and
    starts only those families. Progress appears below the same button, then Results
    opens automatically on completion. No date-role or reason/evidence input is required.
 9. Under **Registered data**, choose a **File** and **Remove from
@@ -92,7 +96,7 @@ version's configuration, and the visible table follows the selected file.
 - R/app_ui.R: page layout; inst/www/workspace.css: local responsive styling.
 - R/mod_workspace.R: registration, parser controls, preview and history.
 - R/mod_clarifications.R: questions, draft/review/approval and receipt display.
-- R/mod_date_information.R: Next, background information check and date-format controls.
+- R/mod_date_information.R: navigation-only Next, selected-check preparation and persistent date controls.
 - R/service_workspace_lifecycle.R: removal, restoration and context guards.
 - R/service_workspace.R: upload registration and recorded preview services.
 - R/run_app.R and tools/launch-shiny.R: session connections and local launch.

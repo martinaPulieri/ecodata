@@ -4,11 +4,28 @@
 workspace_clarifications <- function(input,output,session,repo,current_context,
   check_form,state,refresh_configs,tell,attempt) {
   ns <- session$ns
-  local <- shiny::reactiveValues(request=NULL,draft=NULL,link_suggestion=NULL)
+  local <- shiny::reactiveValues(request=NULL,request_key=NULL,draft=NULL,link_suggestion=NULL)
   shiny::observeEvent(current_context()$token,{
     local$request<-NULL;local$draft<-NULL;local$link_suggestion<-NULL
     shiny::removeModal(session=session)
   },ignoreInit=FALSE)
+  shiny::observeEvent(input$validation_families,{
+    local$request<-NULL;local$draft<-NULL;local$link_suggestion<-NULL
+    shiny::removeModal(session=session)
+  },ignoreNULL=FALSE,priority=25)
+  # Selection already performed the scoped review. Display those questions
+  # directly rather than asking for a second general missing-information scan.
+  shiny::observe({
+    provider<-state$validation_information_request
+    if(!is.function(provider))return()
+    request<-tryCatch(provider(),error=function(e)NULL)
+    if(is.null(request))return()
+    key<-hash_text(json_text(list(config=request$config_id,families=request$information_families,
+      questions=lapply(request$questions,function(q)q$question_id))))
+    if(!identical(key,local$request_key)||is.null(local$request)){
+      local$request<-request;local$request_key<-key
+    }
+  })
 
   current_question <- shiny::reactive({
     shiny::req(local$request,input$clarify_question)
@@ -19,8 +36,10 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
   shiny::observeEvent(input$clarify_load,attempt(function() {
     ctx<-check_form()
     local$draft<-NULL;local$request<-NULL
-    local$request<-shiny::withProgress(message="Checking required information",value=0.2,
-      prepare_clarifications(repo,ctx$version_id,ctx$config$config_id,ctx$workspace_revision))
+    local$request<-if(is.function(state$validation_information_request))state$validation_information_request() else
+      shiny::withProgress(message="Checking required information",value=0.2,
+        prepare_clarifications(repo,ctx$version_id,ctx$config$config_id,ctx$workspace_revision))
+    if(is.null(local$request))stop("Select checks and wait for their information review first")
     tell("Information checked. Suggestions await your approval.","info")
   }))
 
@@ -35,7 +54,8 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
       shiny::p("Different datasets may require different information. Each question explains which checks depend on the answer."),
       shiny::div(class="alert alert-info",
         "Suggestions are drafts. Only Approve and save applies an answer in a new revision. Independent checks remain available; no scientific checks are run here."),
-      if(editable)shiny::actionButton(ns("clarify_load"),"Check missing information",class="btn-primary")
+      if(editable&&!is.function(state$validation_information_request))shiny::actionButton(ns("clarify_load"),"Check missing information",class="btn-primary")
+      else if(editable)shiny::p("Questions below apply only to the selected checks.")
       else shiny::p("Historical or removed view: answers are read-only. Select the latest active revision to answer."),
       if(!is.null(local$request)&&!length(questions))shiny::p("No clarification is required for this file in the selected configuration."),
       if(length(questions))shiny::tagList(

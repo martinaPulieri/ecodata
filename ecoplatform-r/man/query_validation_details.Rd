@@ -18,13 +18,16 @@ query_validation_details(
 
 \item{operation_id}{Exact validation operation ID.}
 
-\item{kind}{dates (lexical), calendar, linkage, geography, structure (findings), findings or checks.}
+\item{kind}{dates (lexical), calendar, linkage, geography, structure,
+duplicate_check (combined), duplicates, scientific_duplicates (findings),
+findings or checks. Legacy individual duplicate kinds remain supported.}
 
 \item{page}{One-based page number.}
 
 \item{page_size}{Positive page size, at most 200.}
 
-\item{status}{Optional exact row status or finding severity filter.}
+\item{status}{Optional exact row status or finding severity filter. For
+duplicate_check: exact, copied_content, matching, conflicting or insufficient.}
 }
 \value{
 List of total, page, page_size and decoded records in stable order.

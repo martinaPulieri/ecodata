@@ -70,9 +70,9 @@ test_that("Shiny offers partial component structures and Run persists the select
       shiny::testServer(workspace_server,args=list(repo=repo),{
         session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
         session$setInputs(form_context=current_context()$token,inspect=1)
-        session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
-        expect_match(output$date_information_panel$html,"Separate month and year",fixed=TRUE)
-        expect_match(output$date_information_panel$html,"Year only",fixed=TRUE)
+        session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="dates");date_information$poll();session$flushReact()
+        expect_match(output$date_information_fields$html,"Separate month and year",fixed=TRUE)
+        expect_match(output$date_information_fields$html,"Year only",fixed=TRUE)
         session$setInputs(info_structure_1=structure,info_year_1="0",info_month_1="1")
         html<-output$info_formats_1$html
         expect_match(html,"Year field",fixed=TRUE)

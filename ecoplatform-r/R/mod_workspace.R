@@ -307,6 +307,8 @@ workspace_server <- function(id, repo) {
       check_form,state,refresh_configs,tell,attempt,validation)
     geography_information <- workspace_geographic_information(input,output,session,repo,current_context,
       check_form,state,refresh_configs,tell,attempt,shiny::reactive(date_information$local$request))
+    scientific_information <- workspace_scientific_duplicates(input,output,session,repo,current_context,
+      shiny::reactive(date_information$local$request),state)
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)
   })
 }

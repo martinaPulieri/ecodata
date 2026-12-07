@@ -38,7 +38,7 @@ test_that("date and projected selections share one revision and one idempotent R
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
+      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families=c("dates","geography"));date_information$poll();session$flushReact()
       tid<-date_information$local$request$preparation$tables[[1]]$table_id
       session$setInputs(geo_table=tid,info_structure_1="single",info_fields_1="3")
       do.call(session$setInputs,stats::setNames(list("ymd-dash"),date_information$format_id(1,3)))
@@ -124,7 +124,7 @@ test_that("Run retains geographic drafts from every visited archive table", {
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
+      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="geography");date_information$poll();session$flushReact()
       tables<-date_information$local$request$preparation$tables
       for(t in tables) {
         session$setInputs(geo_table=t$table_id)
@@ -147,7 +147,7 @@ test_that("re-registering an existing group preserves its environment assessment
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
+      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="geography");date_information$poll();session$flushReact()
       session$setInputs(geo_table=date_information$local$request$preparation$tables[[1]]$table_id)
       draft<-geography_information$collect(TRUE)
       expect_equal(draft$declarations[[1]]$columns$environment,3)

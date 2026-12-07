@@ -2,7 +2,10 @@ test_that("Shiny plain-member settings use review approval and preserve sibling 
   repo<-new_test_repo();f<-full_fixture(repo,plain_zip_fixture())
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="owner",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
-    session$setInputs(form_context=current_context()$token,clarify_load=1)
+    session$setInputs(form_context=current_context()$token,validation_families="linkage")
+    date_information$local$request<-prepare_date_information(repo,current_context()$version_id,current_context()$config$config_id,families="linkage")
+    date_information$local$status<-"ready";session$flushReact()
+    session$setInputs(clarify_load=1)
     q<-Filter(function(q)q$type=="archive_parser",clarification$state$request$questions)[[1]]
     session$setInputs(clarify_question=q$question_id)
     expect_match(as.character(output$clarification_form$html),"Occurrence.tsv")
@@ -27,7 +30,10 @@ test_that("Shiny plain ZIP relationship review names both actual members and key
   cfg<-approve_zip_settings(repo,f$v$version_id,cfg$config_id,"MeasurementOrFact.tsv")
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="owner",version=f$v$version_id,resource=f$v$resource_ids[1],config=cfg$config_id)
-    session$setInputs(form_context=current_context()$token,clarify_load=1)
+    session$setInputs(form_context=current_context()$token,validation_families="linkage")
+    date_information$local$request<-prepare_date_information(repo,current_context()$version_id,current_context()$config$config_id,families="linkage")
+    date_information$local$status<-"ready";session$flushReact()
+    session$setInputs(clarify_load=1)
     q<-Filter(function(q)q$type=="archive_linkage",clarification$state$request$questions)[[1]]
     pair<-q$suggestions[[1]]$answer
     session$setInputs(clarify_question=q$question_id,

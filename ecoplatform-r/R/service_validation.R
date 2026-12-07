@@ -4,7 +4,8 @@
 #' @param actor_id Explicit operator label.
 #' @param request_id Caller-owned idempotency key.
 #' @param expected_workspace_revision Optional displayed lifecycle revision.
-#' @param families Character vector containing linkage, dates, geography and/or structure.
+#' @param families Character vector containing linkage, dates, geography, structure,
+#'   duplicates (exact rows) and/or scientific_duplicates (confirmed fields).
 #' @param max_output_rows Per-family output-row budget, at most one million.
 #' @param reference_root Explicit local geographic reference folder, or NULL.
 #' @param reference_manifest Optional small geographic manifest path; its exact
@@ -17,7 +18,7 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
   expected_workspace_revision=NULL,families=c("linkage","dates"),max_output_rows=100000L,
   reference_root=NULL,reference_manifest=NULL) {
   contract_texts(families,"families")
-  if(anyDuplicated(families)||any(!families%in%c("linkage","dates","geography","structure")))stop("Unsupported validation families")
+  if(anyDuplicated(families)||any(!families%in%c("linkage","dates","geography","structure","duplicates","scientific_duplicates")))stop("Unsupported validation families")
   limits<-list(max_output_rows=integer_bound(max_output_rows,"max_output_rows",1000000L))
   scalar_text(actor_id,"actor_id");scalar_text(request_id,"request_id")
   request<-contract_copy(list(version_id=version_id,config_id=config_id,actor_id=actor_id,
@@ -40,6 +41,8 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
     if("geography"%in%families)frozen$geographic_reference<-request$geographic_reference
     if("dates"%in%families)frozen$calendar_rules<-freeze_calendar_rules()
     if("structure"%in%families)frozen$structure_rules<-freeze_structure_rules()
+    if("duplicates"%in%families)frozen$duplicate_rules<-freeze_duplicate_rules()
+    if("scientific_duplicates"%in%families)frozen$scientific_duplicate_rules<-freeze_scientific_duplicate_rules()
     DBI::dbExecute(repo$con,"INSERT INTO validation_requests VALUES (?,?,?,?,?)",
       params=list(op$operation_id,json_text(request),fingerprint,json_text(frozen),hash_text(json_text(frozen))))
     for(family in c(families,if(!is.null(frozen$calendar_rules))"calendar"))validation_progress_locked(repo,op$operation_id,family,"queued","Waiting for background worker")
@@ -137,6 +140,8 @@ validation_progress <- function(repo,operation_id,token,family,status,message) w
 })
 
 invalidate_validation_family <- function(result,family,bad) {
+  if(family=="scientific_duplicates")return(invalidate_scientific_duplicate_sources(result,bad))
+  if(family=="duplicates")return(invalidate_duplicate_sources(result,bad))
   if(family=="structure")return(invalidate_structure_sources(result,bad))
   if(family=="calendar")return(invalidate_calendar_sources(result,bad))
   if(family=="geography") {
@@ -193,6 +198,10 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
       if(cancelled())break
       validation_progress(repo,operation_id,worker_token,family,"running","Reading full configured tables and evaluating enabled checks")
       families[[family]]<-tryCatch({
+        if(family=="scientific_duplicates")run_scientific_duplicate_family(repo,f,run$request$limits,cancelled,
+          function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else
+        if(family=="duplicates")run_duplicate_family(repo,f,run$request$limits,cancelled,
+          function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else
         if(family=="structure")run_structure_family(repo,f,run$request$limits,cancelled,
           function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else
         if(family=="geography")run_geography_family(repo,f,run$request$limits,cancelled,

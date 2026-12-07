@@ -4,7 +4,8 @@ test_that("Missing information keeps dropdown suggestions but removes tables and
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-    html<-output$date_information_panel$html
+    session$setInputs(validation_families="dates")
+    html<-output$date_information_fields$html
     expect_false(grepl("Suggested separate date columns|Suggested date columns|Confirm date column|Confirm date format|Use these columns",html))
     doc<-xml2::read_html(html)
     expect_true(length(xml2::xml_find_all(doc,"//select[contains(@id,'info_fields_1')]//optgroup[@label='Suggested columns']"))==1)

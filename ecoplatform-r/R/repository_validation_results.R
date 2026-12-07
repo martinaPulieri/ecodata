@@ -48,8 +48,8 @@ prepare_validation_batches <- function(result) {
   batches<-list()
   for (family in names(result$families)) for (i in seq_along(result$families[[family]]$mappings)) {
       m <- result$families[[family]]$mappings[[i]]
-      population <- if(family%in%c("dates","calendar","geography","structure"))m$population_count else m$extension_population
-      evaluated <- if(family%in%c("dates","calendar","geography","structure"))m$evaluated_rows else m$evaluated_measurements
+      population <- if(family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates"))m$population_count else m$extension_population
+      evaluated <- if(family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates"))m$evaluated_rows else m$evaluated_measurements
       detail <- m; detail$rows <- NULL; detail$findings <- NULL; detail$checks <- NULL
       if(!is.null(detail$multiplicity))detail$multiplicity$per_unique_key<-NULL
       table_id <- if(!is.null(m$table_id))m$table_id else if(!is.null(m$context))m$context$validation_spec$linkage_mappings[[1]]$extension$table$table_id else NULL
@@ -156,26 +156,37 @@ get_validation_result <- function(repo, operation_id) {
 #' Query saved validation details with SQL pagination
 #' @param repo Open repository handle.
 #' @param operation_id Exact validation operation ID.
-#' @param kind dates (lexical), calendar, linkage, geography, structure (findings), findings or checks.
+#' @param kind dates (lexical), calendar, linkage, geography, structure,
+#'   duplicate_check (combined), duplicates, scientific_duplicates (findings),
+#'   findings or checks. Legacy individual duplicate kinds remain supported.
 #' @param page One-based page number.
 #' @param page_size Positive page size, at most 200.
-#' @param status Optional exact row status or finding severity filter.
+#' @param status Optional exact row status or finding severity filter. For
+#'   duplicate_check: exact, copied_content, matching, conflicting or insufficient.
 #' @return List of total, page, page_size and decoded records in stable order.
 #' @export
 query_validation_details <- function(repo, operation_id, kind, page=1L, page_size=25L, status=NULL) {
   get_validation_run(repo,operation_id)
-  kind <- contract_enum(kind,c("dates","calendar","linkage","geography","structure","findings","checks"),"detail kind")
+  kind <- contract_enum(kind,c("dates","calendar","linkage","geography","structure","duplicates","scientific_duplicates","duplicate_check","findings","checks"),"detail kind")
   page <- integer_bound(page,"page",.Machine$integer.max); page_size <- integer_bound(page_size,"page_size",200L)
-  table <- switch(kind,dates="validation_rows",calendar="validation_rows",linkage="validation_rows",geography="validation_rows",structure="validation_findings",findings="validation_findings",checks="validation_checks")
+  table <- switch(kind,dates="validation_rows",calendar="validation_rows",linkage="validation_rows",geography="validation_rows",structure="validation_findings",duplicates="validation_findings",scientific_duplicates="validation_findings",duplicate_check="validation_findings",findings="validation_findings",checks="validation_checks")
   where <- "operation_id=?"; args <- list(operation_id)
-  if(kind%in%c("dates","calendar","linkage","geography","structure")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
+  if(kind%in%c("dates","calendar","linkage","geography","structure","duplicates","scientific_duplicates")){where<-paste(where,"AND family=?");args<-c(args,list(kind))}
+  if(kind=="duplicate_check")where<-paste(where,"AND family IN ('duplicates','scientific_duplicates')")
   if(!is.null(status)&&nzchar(status)) {
     scalar_text(status,"status")
     if(kind=="checks")stop("Checks do not support a row-status filter")
-    where<-paste(where,if(kind%in%c("findings","structure"))"AND severity=?" else "AND status=?");args<-c(args,list(status))
+    if(kind=="duplicate_check") {
+      contract_enum(status,c("exact","copied_content","matching","conflicting","insufficient"),"duplicate classification")
+      where<-paste(where,"AND COALESCE(json_extract(record_json,'$.classification'),CASE WHEN rule_id='DUP-01' THEN 'exact' END)=?")
+    } else if(kind=="scientific_duplicates") {
+      contract_enum(status,c("matching","conflicting","insufficient"),"scientific duplicate classification")
+      where<-paste(where,"AND json_extract(record_json,'$.classification')=?")
+    } else where<-paste(where,if(kind%in%c("findings","structure","duplicates"))"AND severity=?" else "AND status=?")
+    args<-c(args,list(status))
   }
   total<-DBI::dbGetQuery(repo$con,paste("SELECT count(*) AS n FROM",table,"WHERE",where),params=args)$n
-  order<-if(kind%in%c("dates","calendar","linkage","geography"))"mapping_index,row_number" else if(kind%in%c("findings","structure"))"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
+  order<-if(kind%in%c("dates","calendar","linkage","geography"))"mapping_index,row_number" else if(kind%in%c("findings","structure","duplicates","scientific_duplicates","duplicate_check"))"mapping_index,rule_id,finding_id" else "mapping_index,rule_id,check_id"
   rows<-DBI::dbGetQuery(repo$con,paste("SELECT d.record_json,d.family,m.table_id AS bound_table_id,m.mapping_id AS bound_mapping_id,",
     "json_extract(m.detail_json,'$.group_id') AS bound_group_id FROM (SELECT * FROM",table,"WHERE",where,"ORDER BY",order,
     "LIMIT ? OFFSET ?) d LEFT JOIN validation_mappings m ON m.operation_id=d.operation_id AND m.family=d.family AND m.mapping_index=d.mapping_index ORDER BY",
@@ -208,6 +219,9 @@ get_validation_summary <- function(repo, operation_id) {
   geography_counts<-list()
   geography_unknown<-list()
   structure_counts<-empty_structure_summary(list(rules=list()))
+  duplicate_counts<-empty_duplicate_summary()
+  copied_counts<-empty_copied_summary()
+  scientific_duplicate_counts<-empty_scientific_duplicate_summary()
   mappings<-lapply(seq_len(nrow(rows)),function(i){
     m<-decode_json(rows$detail_json[[i]]); m$family<-rows$family[[i]]
     m
@@ -221,6 +235,12 @@ get_validation_summary <- function(repo, operation_id) {
       old<-geography_counts[[id]][[label]]
       geography_counts[[id]][[label]]<-if(is.null(old))value else old+value
     }
+  } else if(!is.null(m$summary)&&m$family=="scientific_duplicates") {
+    for(key in names(scientific_duplicate_counts))if(!is.null(m$summary[[key]]))scientific_duplicate_counts[[key]]<-scientific_duplicate_counts[[key]]+m$summary[[key]]
+  } else if(!is.null(m$summary)&&m$family=="duplicates") {
+    for(key in names(duplicate_counts))if(!is.null(m$summary[[key]]))duplicate_counts[[key]]<-duplicate_counts[[key]]+m$summary[[key]]
+    for(key in names(copied_counts))if(!is.null(m$copied_summary[[key]]))copied_counts[[key]]<-copied_counts[[key]]+m$copied_summary[[key]]
+    if(is.null(m$copied_summary))copied_counts$unique_content_rows<-copied_counts$unique_content_rows+m$summary$affected_rows
   } else if(!is.null(m$summary)&&m$family=="structure") {
     for(key in setdiff(names(structure_counts),"rule_counts")) {
       value<-m$summary[[key]]
@@ -247,5 +267,6 @@ get_validation_summary <- function(repo, operation_id) {
       geography_rule_names<-c(geography_rule_names,decode_json(saved[[column]][[1]]))
   }
   list(run=run,mappings=mappings,date_counts=date_counts,calendar_counts=calendar_counts,calendar_rules=calendar_rules,linkage_counts=linkage_counts,geography_counts=geography_counts,
-    geography_rule_names=geography_rule_names,structure_counts=structure_counts,findings=findings)
+    geography_rule_names=geography_rule_names,structure_counts=structure_counts,duplicate_counts=duplicate_counts,
+    copied_counts=copied_counts,scientific_duplicate_counts=scientific_duplicate_counts,findings=findings)
 }

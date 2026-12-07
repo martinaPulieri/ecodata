@@ -133,14 +133,22 @@ build_clarification_questions <- function(input,p) {
 #' @param version_id Exact active immutable input version.
 #' @param config_id Exact configuration to inspect (historical reads allowed).
 #' @param expected_workspace_revision Optional displayed lifecycle revision.
+#' @param families Selected check families. Unselected date and relationship
+#'   prerequisites are not assessed; source-reading questions remain shared.
 #' @return Questions, evidence, unapproved suggestions, preparation and independent
 #'   prerequisite outcomes. Reading never creates a configuration or approval.
 #' @export
-prepare_clarifications <- function(repo,version_id,config_id,expected_workspace_revision=NULL) {
+prepare_clarifications <- function(repo,version_id,config_id,expected_workspace_revision=NULL,families=c("linkage","dates")) {
+  families<-validation_selected_families(families)
   input <- read_validation_tables(repo,version_id,config_id,
     expected_workspace_revision=expected_workspace_revision)
-  p <- assess_validation_prerequisites(input)
-  list(contract_version="clarification-questions-1.0",version_id=version_id,config_id=config_id,
+  clarifications_from_preparation(input,families)
+}
+
+clarifications_from_preparation <- function(input,families) {
+  p <- assess_validation_prerequisites(input,families)
+  list(contract_version="clarification-questions-1.0",version_id=input$version_id,config_id=input$config_id,
     config_hash=input$config_hash,workspace_revision=input$workspace_revision,
-    questions=build_clarification_questions(input,p),preparation=input,prerequisites=p)
+    questions=selected_information_questions(build_clarification_questions(input,p),families),
+    information_families=as.list(families),preparation=input,prerequisites=p)
 }

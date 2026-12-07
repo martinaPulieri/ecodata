@@ -3,7 +3,10 @@ test_that("Shiny drafts, cancel and explicit approval are separate actions", {
   rid<-f$v$resource_ids[1]
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="alice",version=f$v$version_id,resource=rid,config=f$cfg$config_id)
-    session$setInputs(form_context=current_context()$token,clarify_load=1)
+    session$setInputs(form_context=current_context()$token,validation_families="dates")
+    date_information$local$request<-prepare_date_information(repo,current_context()$version_id,current_context()$config$config_id,families="dates")
+    date_information$local$status<-"ready";session$flushReact()
+    session$setInputs(clarify_load=1)
     expect_true(length(clarification$state$request$questions)>0L)
     q<-Filter(function(q)q$type=="date_mapping",clarification$state$request$questions)[[1]]
     session$setInputs(clarify_question=q$question_id,clarify_role="sampling_date",
@@ -34,7 +37,10 @@ test_that("Shiny cannot approve a draft after switching context or operator", {
   other<-full_fixture(repo,write_fixture("date\n2021\n"))
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="alice",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
-    session$setInputs(form_context=current_context()$token,clarify_load=1)
+    session$setInputs(form_context=current_context()$token,validation_families="dates")
+    date_information$local$request<-prepare_date_information(repo,current_context()$version_id,current_context()$config$config_id,families="dates")
+    date_information$local$status<-"ready";session$flushReact()
+    session$setInputs(clarify_load=1)
     q<-clarification$state$request$questions[[1]]
     session$setInputs(clarify_question=q$question_id,clarify_role="sampling_date",
       clarify_mode="single",clarify_value="0",clarify_order="",clarify_evidence="Owner")

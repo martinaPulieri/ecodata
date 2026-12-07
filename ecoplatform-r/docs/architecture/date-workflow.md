@@ -6,10 +6,14 @@ Preview state is retained when the browser acknowledges that revision and is
 cleared on a different source/configuration or removal. Archives keep descriptor
 settings. No SQLite schema migration is added beyond Task 2E's schema v3.
 
-`workspace_date_information` owns a session-scoped supervised callr preparation
-process. The process opens/closes its own repository connection and returns
-`prepare_date_information`: full-table prerequisites plus technical per-column
-format suggestions/examples. Polling is nonblocking; context changes or session
+Next only navigates to Validation. `workspace_date_information` starts a
+session-scoped supervised callr preparation process when checks are selected.
+The process opens/closes its own repository connection and returns
+`prepare_date_information`: source tables and only the selected families' prerequisites.
+Date inference and relationship assessment run only for dates and linkage respectively.
+Verified source tables can be reused when the selection expands. Compatible field
+controls remain mounted when selections change; deselected sections are hidden.
+Polling is nonblocking; selection changes, context changes or session
 end stop/discard the old preparation. Duration is unknown, so the progress bar is
 indeterminate. The existing full-reader quotas still apply.
 
@@ -19,7 +23,7 @@ preserves other resources' mappings and replaces mappings for the displayed tabl
 scope only in the new revision. Explicit selected mapping IDs are frozen in
 configuration metadata so descriptor or suggested dates cannot silently expand
 the guided run. The UI supplies neutral technical provenance; users do not enter a
-semantic date role or evidence. Run submits only the dates family to the existing
+semantic date role or evidence. Run submits only the selected check families to the existing
 persistent worker. Repeated/stale clicks cannot queue another assessment.
 
 The optional `declared_pattern` field extends date mappings without changing

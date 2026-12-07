@@ -1,0 +1,33 @@
+{
+  "catalogue_version": "scientific-duplicates-1.3",
+  "engine_version": "scientific-duplicates-1.3",
+  "scope": "within each table; confirmed fields; exact decoded text",
+  "optional_context_components": [
+    "time",
+    "latitude",
+    "longitude",
+    "datum"
+  ],
+  "time_policy": "separate time fields or split time components; exact text; no time-format or timezone conversion; combined timestamps selected once under date",
+  "missing_policy": "Blank or declared missing essential fields are insufficient; missing latitude/longitude permits locality fallback; missing selected datum preserves pair constraints with uncertain-reference precision.",
+  "output_budget_unit": "member rows; whole groups only",
+  "rules": {
+    "DUP-02": {
+      "version": "1.3",
+      "severity": "warning",
+      "name": "Matching scientific information"
+    },
+    "DUP-03": {
+      "version": "1.3",
+      "severity": "warning",
+      "name": "Conflicting values in the same observation context"
+    },
+    "DUP-04": {
+      "version": "1.3",
+      "severity": "information",
+      "name": "Insufficient selected information"
+    }
+  },
+  "conflict_policy": "Differing measurements require explicit confirmation of an observation unit in context fields.",
+  "coordinate_policy": "Locality and complete latitude/longitude pairs must agree. Known selected datums must also agree; missing selected datum retains pair constraints with uncertain-reference precision. Missing latitude or longitude falls back to locality with less-precise findings. Different known coordinate tuples stay separate; fallback groups can overlap. Exact text; no CRS or numeric conversion. Candidate memberships bounded to one million per grouping pass."
+}

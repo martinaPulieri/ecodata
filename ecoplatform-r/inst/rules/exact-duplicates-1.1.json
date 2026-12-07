@@ -1,0 +1,20 @@
+{
+  "catalogue_version": "exact-duplicates-1.1",
+  "engine_version": "exact-duplicates-1.1",
+  "scope": "within each table",
+  "comparison": "every decoded source column by position, case sensitive, without normalisation",
+  "missing_policy": "empty strings are exact values; literal NA and whitespace remain distinct; no scientific identity claim",
+  "output_budget_unit": "member rows; whole groups only",
+  "rules": {
+    "DUP-01": {
+      "version": "1.0",
+      "severity": "warning",
+      "name": "Exact repeated rows"
+    },
+    "DUP-05": {
+      "version": "1.0",
+      "severity": "warning",
+      "name": "Copied content with different record IDs"
+    }
+  }
+}

@@ -8,7 +8,8 @@ prepare_clarifications(
   repo,
   version_id,
   config_id,
-  expected_workspace_revision = NULL
+  expected_workspace_revision = NULL,
+  families = c("linkage", "dates")
 )
 }
 \arguments{
@@ -19,6 +20,9 @@ prepare_clarifications(
 \item{config_id}{Exact configuration to inspect (historical reads allowed).}
 
 \item{expected_workspace_revision}{Optional displayed lifecycle revision.}
+
+\item{families}{Selected check families. Unselected date and relationship
+prerequisites are not assessed; source-reading questions remain shared.}
 }
 \value{
 Questions, evidence, unapproved suggestions, preparation and independent

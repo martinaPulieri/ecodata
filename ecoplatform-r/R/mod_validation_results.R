@@ -12,8 +12,9 @@ workspace_validation_results<-function(input,output,session,repo,current_context
   shiny::observeEvent(input$validation_result,{
     run<-selected();current<-shiny::isolate(input$validation_detail)
     families<-unlist(run$request$families)
+    if(any(c("duplicates","scientific_duplicates")%in%families))families<-c("duplicate_check",families)
     if(is.null(current)||!current%in%c(families,"findings","checks")) {
-      available<-c("structure","dates","linkage","geography")
+      available<-c("duplicate_check","scientific_duplicates","duplicates","structure","dates","linkage","geography")
       first<-available[available%in%families][1]
       if(length(first)&&!is.na(first))shiny::updateSelectInput(session,"validation_detail",selected=first)
     }
@@ -38,15 +39,17 @@ workspace_validation_results<-function(input,output,session,repo,current_context
           if("linkage"%in%unlist(run$request$families))validation_counts_table("Linkage outcomes",s$linkage_counts)),
         if(length(s$geography_counts))validation_geography_counts(s$geography_counts,s$geography_rule_names),
         if("structure"%in%unlist(run$request$families))structure_summary_ui(s,run),
+        if("duplicates"%in%unlist(run$request$families))duplicate_summary_ui(s),
+        if("scientific_duplicates"%in%unlist(run$request$families))scientific_duplicate_summary_ui(s),
         if(nrow(s$findings))shiny::p(paste("Saved findings:",paste(paste(s$findings$severity,s$findings$count),collapse="; "))),
         shiny::h3("Coverage by table, mapped field or relationship"),
         shiny::tags$table(class="table table-striped validation-coverage",
           shiny::tags$thead(shiny::tags$tr(lapply(c("Check","Mapping","State","Population","Evaluated","Unassessed / unclassified units","Explanation"),shiny::tags$th))),
           shiny::tags$tbody(lapply(s$mappings,function(m){
-            population<-if(m$family%in%c("dates","calendar","geography","structure"))m$population_count else m$extension_population
-            evaluated<-if(m$family%in%c("dates","calendar","geography","structure"))m$evaluated_rows else m$evaluated_measurements
+            population<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates"))m$population_count else m$extension_population
+            evaluated<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates"))m$evaluated_rows else m$evaluated_measurements
             label<-if(m$family=="geography")paste(m$group_id,validation_geography_table_label(run,m$table_id),sep=" — ") else
-              if(m$family=="structure")validation_geography_table_label(run,m$table_id) else
+              if(m$family%in%c("structure","duplicates","scientific_duplicates"))validation_geography_table_label(run,m$table_id) else
               if(is.null(m$mapping_id))"Unresolved mapping" else m$mapping_id
             values<-list(validation_family_label(m$family),label,
               validation_status_label(m$status),if(is.null(population))"Unknown" else population,evaluated,
@@ -62,6 +65,10 @@ workspace_validation_results<-function(input,output,session,repo,current_context
       linkage=c("All outcomes"="",Linked="linked",Ambiguous="ambiguous","Missing reference"="missing_reference","Unresolved reference"="unresolved_reference","Not evaluated"="not_evaluated"),
       geography=c("All outcomes"="",Pass="pass",Finding="finding",Uncertain="uncertain","Not evaluated"="not_evaluated","Not applicable"="not_applicable"),
       structure=c("All severities"="",Warning="warning",Information="information"),
+      duplicate_check=c("All outcomes"="","Exact repeated rows"="exact","Copied content with different IDs"="copied_content","Matching scientific information"="matching","Conflicting values"="conflicting","Insufficient selected information"="insufficient"),
+      duplicates=c("All groups"="",Warning="warning"),
+      scientific_duplicates=c("All outcomes"="","Matching scientific information"="matching",
+        "Conflicting values"="conflicting","Insufficient selected information"="insufficient"),
       findings=c("All severities"="",Critical="critical",Error="error",Warning="warning",Information="information"),c("All checks"=""))
     shiny::updateSelectInput(session,"validation_filter",choices=choices,selected="")
     shiny::updateNumericInput(session,"validation_page",value=1)
@@ -71,7 +78,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
   details<-shiny::reactive({
     run<-selected();local$active_run
     kind<-input$validation_detail
-    if(is.null(kind)||!kind%in%c("dates","linkage","geography","structure","findings","checks"))kind<-"dates"
+    if(is.null(kind)||!kind%in%c("dates","linkage","geography","structure","duplicates","scientific_duplicates","duplicate_check","findings","checks"))kind<-"dates"
     page<-suppressWarnings(as.integer(input$validation_page));if(length(page)!=1L||is.na(page)||page<1L)page<-1L
     size<-suppressWarnings(as.integer(input$validation_page_size));if(length(size)!=1L||is.na(size)||!size%in%c(1L,25L,50L,100L))size<-25L
     filter<-input$validation_filter
@@ -81,6 +88,9 @@ workspace_validation_results<-function(input,output,session,repo,current_context
       linkage=c("linked","ambiguous","missing_reference","unresolved_reference","not_evaluated"),
       geography=c("pass","finding","uncertain","not_evaluated","not_applicable"),
       structure=c("warning","information"),
+      duplicate_check=c("exact","copied_content","matching","conflicting","insufficient"),
+      duplicates="warning",
+      scientific_duplicates=c("matching","conflicting","insufficient"),
       findings=c("critical","error","warning","information"),character())
     if(is.null(filter)||!filter%in%allowed)filter<-NULL
     query_validation_details(repo,run$operation_id,kind,page,size,filter)
@@ -94,6 +104,18 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     rows<-lapply(d$records,function(r){
       binding<-list(Table=if(is.null(r$table_id))"" else validation_geography_table_label(selected(),r$table_id),
         Group=if(is.null(r$group_id))"" else r$group_id,Mapping=if(is.null(r$mapping_id))"" else r$mapping_id)
+      if(kind=="duplicate_check")return(data.frame(Table=binding$Table,Outcome=duplicate_outcome_label(r),Precision=scientific_spatial_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
+        "Source values"=if(identical(r$family,"scientific_duplicates"))scientific_duplicate_original_display(r) else duplicate_original_display(r),
+        Explanation=r$reason,check.names=FALSE))
+      if(kind=="scientific_duplicates")return(data.frame(binding,Outcome=scientific_duplicate_label(r$classification),
+        Profile=geographic_display(r$comparison$profile),Precision=scientific_spatial_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
+        "Selected scientific values"=scientific_duplicate_original_display(r),
+        "Differing source columns"=scientific_duplicate_column_display(r,r$differing_columns),
+        "Missing selected columns"=scientific_duplicate_column_display(r,r$missing_columns),
+        Explanation=r$reason,check.names=FALSE))
+      if(kind=="duplicates")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,
+        Members=r$member_count,Rows=duplicate_rows_display(r),
+        "Identical source values"=duplicate_original_display(r),Explanation=r$reason,check.names=FALSE))
       if(kind=="structure")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,Location=structure_location_label(r),
         Field=paste0("[",r$column$position+1L,"] ",structure_visible_text(r$column$original_header,64L)),
         Original=if(identical(r$target$kind,"column"))structure_examples_display(r$profile) else structure_original_display(r$original_values[[1]]),
@@ -101,8 +123,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         Characters=if(identical(r$target$kind,"column"))"Not applicable" else paste(paste0(unlist(r$codepoints)," @",unlist(r$positions)),collapse="; "),
         "Evidence limit"=if(identical(r$target$kind,"column"))paste("Up to three examples per group;",r$profile$coverage,"row coverage") else if(isTRUE(r$positions_truncated))paste("First",length(r$positions),"of",r$matched_character_count,"matched characters") else "All matched character positions",
         Explanation=r$reason,check.names=FALSE))
-      if(kind=="findings")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,Locations=if(identical(r$family,"structure"))structure_location_label(r) else paste(unlist(r$row_locators),collapse="; "),
-        Original=if(identical(r$family,"structure")) {
+      if(kind=="findings")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,Locations=if(identical(r$family,"scientific_duplicates")||identical(r$family,"duplicates"))duplicate_rows_display(r) else if(identical(r$family,"structure"))structure_location_label(r) else paste(unlist(r$row_locators),collapse="; "),
+        Original=if(identical(r$family,"scientific_duplicates"))scientific_duplicate_original_display(r) else if(identical(r$family,"duplicates"))duplicate_original_display(r) else if(identical(r$family,"structure")) {
           if(identical(r$target$kind,"column"))structure_examples_display(r$profile) else structure_original_display(r$original_values[[1]])
         } else paste(vapply(r$original_values,function(x)json_text(x),character(1)),collapse="; "),
         Explanation=geographic_display(r$reason),check.names=FALSE))
@@ -132,6 +154,10 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     paste("Source version:",run$frozen$version_id,"\nConfiguration:",run$frozen$config_id,
       "\nConfiguration hash:",run$frozen$config_hash,"\nFrozen request hash:",run$frozen_hash,
       "\nApplication code hash:",run$frozen$code_hash,
+      if(!is.null(run$frozen$scientific_duplicate_rules))paste("\nScientific duplicate rule catalogue:",run$frozen$scientific_duplicate_rules$version,
+        "\nScientific duplicate rule snapshot hash:",run$frozen$scientific_duplicate_rules$sha256) else "",
+      if(!is.null(run$frozen$duplicate_rules))paste("\nExact-row rule catalogue:",run$frozen$duplicate_rules$version,
+        "\nExact-row rule snapshot hash:",run$frozen$duplicate_rules$sha256) else "",
       if(!is.null(run$frozen$structure_rules))paste("\nStructural rule catalogue:",run$frozen$structure_rules$version,
         "\nStructural rule snapshot hash:",run$frozen$structure_rules$sha256) else "",
       if(!is.null(run$frozen$calendar_rules))paste("\nCalendar rule catalogue:",run$frozen$calendar_rules$version,

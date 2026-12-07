@@ -1,0 +1,14 @@
+{
+  "catalogue_version": "scientific-duplicates-1.1",
+  "engine_version": "scientific-duplicates-1.1",
+  "scope": "within each table; confirmed fields; exact decoded text",
+  "optional_context_components": ["time"],
+  "time_policy": "separate time fields or split time components; exact text; no time-format or timezone conversion; combined timestamps selected once under date",
+  "missing_policy": "blank selected fields, including selected times, and explicitly supplied exact markers are insufficient context",
+  "output_budget_unit": "member rows; whole groups only",
+  "rules": {
+    "DUP-02": {"version": "1.1", "severity": "warning", "name": "Matching scientific information"},
+    "DUP-03": {"version": "1.1", "severity": "warning", "name": "Conflicting values in the same observation context"},
+    "DUP-04": {"version": "1.1", "severity": "information", "name": "Insufficient selected information"}
+  }
+}

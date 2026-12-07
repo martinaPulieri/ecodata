@@ -48,7 +48,7 @@ test_that("geographic form confirms fields without starting a scientific run", {
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token))
+      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="geography")
       date_information$poll();session$flushReact()
       expect_match(output$geographic_information_panel$html,"Geographic field confirmation")
       tid<-date_information$local$request$preparation$tables[[1]]$table_id

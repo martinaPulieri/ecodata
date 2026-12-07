@@ -2,14 +2,14 @@
 workspace_geographic_information <- function(input,output,session,repo,current_context,
   check_form,state,refresh_configs,tell,attempt,prepared_request) {
   ns<-session$ns
+  section_active<-validation_information_section(input,current_context,"geography")
+  stable_tables<-stable_information_tables(prepared_request,current_context)
   prefix<-function(table_id)paste0("geo_",substr(hash_text(paste(current_context()$token,table_id)),1,12),"_")
   tables<-shiny::reactive({
-    request<-prepared_request();if(is.null(request))return(list())
-    ctx<-current_context()
-    if(!identical(request$config_id,ctx$config$config_id))return(list())
-    Filter(function(t)identical(t$resource_id,ctx$resource_id),request$preparation$tables)
+    stable_tables()
   })
   output$geographic_information_panel<-shiny::renderUI({
+    if(!section_active())return(NULL)
     ctx<-current_context();ts<-tables()
     if(!length(ts))return(NULL)
     readable<-Filter(function(t)t$status=="complete",ts)
@@ -20,7 +20,7 @@ workspace_geographic_information <- function(input,output,session,repo,current_c
     shiny::tagList(shiny::tags$hr(),shiny::h3("Geographic field confirmation"),
       shiny::p("Select coordinate fields, Geodetic Datum and country or locality. Review suggestions before running validation."),
       shiny::p(class="field-help","Run validation registers these selections and starts the checks. Original coordinates remain unchanged; conversion belongs to Harmonisation."),
-      shiny::selectInput(ns("geo_table"),"Geographic table",choices),
+      shiny::selectInput(ns("geo_table"),"Geographic table",choices,selected=shiny::isolate(input$geo_table)),
       shiny::uiOutput(ns("geographic_table_form")))
   })
   selected_table<-shiny::reactive({

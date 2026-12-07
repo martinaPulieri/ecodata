@@ -9,11 +9,13 @@
    below **Reading configuration**, with original text preserved. Historical
    revisions offer **Preview saved revision** without saving changes.
 3. Review the preview and select **Next** at the bottom right. The app opens
-   **Validation** and checks the tables in a separate process. An
+   **Validation** without checking for missing information. Under **Checks to run**,
+   select **Date formats and calendar validity** to prepare date fields and format
+   suggestions in a separate process. None of the checks are selected by default. An
    indeterminate progress bar remains visible while the check runs; it does not
    claim a percentage when the total work is unknown. Switching context discards
    the old preparation. Errors are displayed with a return-to-configuration action.
-4. Under the **Required information** bullets, select the date column(s) for each
+4. Under **Date information**, select the date column(s) for each
    relevant table. **Date format** is suggested from the values and can be changed.
    For separate columns choose **Separate day, month and year** and assign each
    component. Multiple independent date columns can be selected.
@@ -21,8 +23,9 @@
    entirely blank. For example, `15/03/2020` supports a DMY suggestion, whereas
    `03/04/2020` by itself cannot distinguish DMY from MDY. Mixed formats do not
    silently become one declaration. Select the expected format to check against.
-6. Under **Checks to run**, explicitly select **Date formats and calendar validity**
-   (and any other needed families). None are selected by default. **Run validation**
+6. Select any other needed families under **Checks to run**. Each selection prepares
+   only its relevant information. Deselecting a check hides its fields while retaining
+   compatible choices for the current source and configuration. **Run validation**
    saves relevant fields/formats and queues only selected checks using an exact
    snapshot. Follow progress on the same tab; Results opens automatically on completion.
    Unselected draft fields do not block other checks or alter their saved mappings.

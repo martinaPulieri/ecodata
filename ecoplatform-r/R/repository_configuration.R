@@ -93,6 +93,7 @@ save_configuration <- function(repo, version_id, parsers = NULL, metadata = list
     settings <- if(is.null(archive_settings))previous_settings else archive_settings
     if(!is.null(settings))payload$archive_settings <- settings
     if(nrow(old))payload <- inherit_geographic_confirmation(payload,decode_json(old$payload_json))
+    if(nrow(old))payload <- inherit_scientific_duplicate_confirmation(payload,decode_json(old$payload_json))
     text <- json_text(payload)
     DBI::dbExecute(repo$con, "INSERT INTO configuration_revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params = list(id, version_id, actual + 1L,
       if (nrow(old)) old$config_id else NA_character_, text, hash_text(text), actor_id, utc_now()))

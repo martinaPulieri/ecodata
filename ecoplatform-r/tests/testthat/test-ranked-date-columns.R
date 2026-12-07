@@ -42,7 +42,8 @@ test_that("prepared suggestions reach Shiny in ranked groups with all columns se
     before<-list_configurations(repo,f$v$version_id)
     date_information$local$request<-request;date_information$local$status<-"ready"
     session$flushReact()
-    doc<-xml2::read_html(output$date_information_panel$html)
+    session$setInputs(validation_families="dates")
+    doc<-xml2::read_html(output$date_information_fields$html)
     selector<-xml2::xml_find_first(doc,"//select[contains(@id,'info_fields_1')]")
     options<-xml2::xml_find_all(selector,".//option")
     expect_equal(xml2::xml_attr(options,"value"),c("","2","1","0","3"))
@@ -71,7 +72,8 @@ test_that("ranked choices restore a saved manual field even when it is not sugge
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=saved$config_id)
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-    doc<-xml2::read_html(output$date_information_panel$html)
+    session$setInputs(validation_families="dates")
+    doc<-xml2::read_html(output$date_information_fields$html)
     selected<-xml2::xml_attr(xml2::xml_find_all(doc,"//select[contains(@id,'info_fields_1')]//option[@selected]"),"value")
     expect_equal(selected,"0")
     session$setInputs(info_structure_1="single",info_fields_1="0")

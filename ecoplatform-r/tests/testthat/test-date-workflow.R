@@ -40,7 +40,7 @@ test_that("save and preview uses the new revision without a second click", {
   })
 })
 
-test_that("Next prepares in a real background process and Run saves an override for dates only", {
+test_that("Selecting dates prepares in a real background process and Run saves an override for dates only", {
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("id,date\n001,15/03/2020\n002,2020-03-15\n"))
   launch<-function(repo,operation_id){execute_validation_run(repo$root,operation_id,"date-flow-test")}
   testthat::with_mocked_bindings({
@@ -49,12 +49,14 @@ test_that("Next prepares in a real background process and Run saves an override 
       session$setInputs(form_context=current_context()$token,inspect=1)
       click<-list(token=current_context()$token)
       session$setInputs(date_next=click)
+      expect_null(date_information$local$process)
+      session$setInputs(validation_families="dates")
       expect_equal(date_information$local$status,"checking")
       expect_equal(nrow(list_configurations(repo,f$v$version_id)),1L)
       date_information$local$process$wait(timeout=60000)
       date_information$poll();session$flushReact()
       expect_equal(date_information$local$status,"ready")
-      expect_match(output$date_information_panel$html,"Date field")
+      expect_match(output$date_information_fields$html,"Date field")
       expect_false(grepl("Date role|Reason / evidence",output$date_information_panel$html))
       session$setInputs(info_structure_1="single",info_fields_1="1")
       do.call(session$setInputs,stats::setNames(list("ymd-dash"),date_information$format_id(1,1)))
@@ -107,8 +109,11 @@ test_that("a format override cannot leak into the same column position in anothe
     shiny::testServer(workspace_server,args=list(repo=repo),{
       for(f in list(a,b)) {
         session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
+        # Echo the checkbox reset normally sent back by the browser on context changes.
+        session$setInputs(validation_families=character())
         session$setInputs(form_context=current_context()$token,inspect=1)
         session$setInputs(date_next=list(token=current_context()$token))
+        session$setInputs(validation_families="dates")
         date_information$poll();session$flushReact()
         session$setInputs(info_structure_1="single",info_fields_1="1")
         controls<-xml2::read_html(output$info_formats_1$html)
@@ -128,6 +133,7 @@ test_that("an information-worker launch failure leaves a retryable error instead
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
       session$setInputs(date_next=list(token=current_context()$token))
+        session$setInputs(validation_families="dates")
       expect_equal(date_information$local$status,"failed")
       expect_match(output$date_information_panel$html,"Injected launch failure")
       expect_false(grepl('disabled="disabled"',output$date_next$html,fixed=TRUE))

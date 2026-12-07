@@ -4,10 +4,13 @@
 \alias{assess_validation_prerequisites}
 \title{Assess independent full-table prerequisites for linkage and date checks}
 \usage{
-assess_validation_prerequisites(input)
+assess_validation_prerequisites(input, families = c("linkage", "dates"))
 }
 \arguments{
 \item{input}{Preparation returned by read_validation_tables().}
+
+\item{families}{Selected check families. Only selected linkage/date
+prerequisites are assessed; other families use shared table prerequisites.}
 }
 \value{
 Independent PRE-01 table outcomes, LNK-01 relationship prerequisites,

@@ -177,11 +177,14 @@ date_prerequisites <- function(input) {
 #' eligible for a later quality check, never a scientific pass. Suggestions
 #' remain unconfirmed and do not modify saved configurations.
 #' @param input Preparation returned by read_validation_tables().
+#' @param families Selected check families. Only selected linkage/date
+#'   prerequisites are assessed; other families use shared table prerequisites.
 #' @return Independent PRE-01 table outcomes, LNK-01 relationship prerequisites,
 #'   TMP-00 date prerequisites and unconfirmed candidate mappings. Population and
 #'   eligible row counts remain distinct from scientific_rows_evaluated (zero).
 #' @export
-assess_validation_prerequisites <- function(input) {
+assess_validation_prerequisites <- function(input,families=c("linkage","dates")) {
+  families<-validation_selected_families(families)
   if(!identical(input$contract_version,"validation-preparation-1.0"))stop("Unsupported validation preparation")
   # Technical ambiguity remains pending until the actual settings are approved.
   # Only this assessment view is gated; complete lexical source data stays intact.
@@ -192,11 +195,12 @@ assess_validation_prerequisites <- function(input) {
       input$tables[[i]]$reason<-"Parser settings require explicit user confirmation"
     }
   }
-  dates<-date_prerequisites(input)
+  dates<-if("dates"%in%families)date_prerequisites(input) else list(checks=list(),suggestions=list())
   list(contract_version="validation-prerequisites-1.0",version_id=input$version_id,
     config_id=input$config_id,config_hash=input$config_hash,
     table_checks=lapply(input$tables,function(table)prerequisite_record("PRE-01","table",
       if(table$status=="complete")"ready" else "not_evaluated",table$reason,table)),
-    linkage=linkage_prerequisites(input),dates=dates$checks,date_suggestions=dates$suggestions,
+    linkage=if("linkage"%in%families)linkage_prerequisites(input) else list(),dates=dates$checks,date_suggestions=dates$suggestions,
+    families=as.list(families),
     scientific_checks_executed=FALSE)
 }

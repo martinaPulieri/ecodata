@@ -78,13 +78,14 @@ draft_digest <- function(draft) {
 preview_clarification_answer <- function(repo,request,question_id,answer,evidence,actor_id) {
   clarification_context(repo,request)
   # Rebuild requests rather than trusting client-supplied schemas/suggestions.
-  fresh <- prepare_clarifications(repo,request$version_id,request$config_id,request$workspace_revision)
+  fresh <- prepare_clarifications(repo,request$version_id,request$config_id,request$workspace_revision,
+    families=if(is.null(request$information_families))c("linkage","dates") else unlist(request$information_families,use.names=FALSE))
   found <- Filter(function(q)identical(q$question_id,question_id),fresh$questions)
   if(length(found)!=1L)stop("Unknown or changed clarification question")
   normalized <- clarification_answer(fresh$preparation,found[[1]],answer,actor_id,evidence)
   draft <- list(contract_version="clarification-draft-1.0",
     version_id=request$version_id,config_id=request$config_id,config_hash=request$config_hash,
-    workspace_revision=request$workspace_revision,question_id=question_id,
+    workspace_revision=request$workspace_revision,information_families=request$information_families,question_id=question_id,
     question=found[[1]],answer=answer,reviewed_answer=normalized,
     replacements=clarification_replacements(fresh$preparation,found[[1]],normalized),evidence=evidence,actor_id=actor_id)
   draft$draft_hash <- draft_digest(draft)
@@ -104,7 +105,8 @@ approve_clarification_answer <- function(repo,draft,approved=FALSE) {
   if(!identical(draft$contract_version,"clarification-draft-1.0") ||
      !identical(draft$draft_hash,draft_digest(draft)))stop("Changed or invalid reviewed draft")
   request <- list(contract_version="clarification-questions-1.0",version_id=draft$version_id,
-    config_id=draft$config_id,config_hash=draft$config_hash,workspace_revision=draft$workspace_revision)
+    config_id=draft$config_id,config_hash=draft$config_hash,workspace_revision=draft$workspace_revision,
+    information_families=draft$information_families)
   cfg <- clarification_context(repo,request)
   rebuilt <- preview_clarification_answer(repo,request,draft$question_id,
     draft$answer,draft$evidence,draft$actor_id)

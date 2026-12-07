@@ -54,6 +54,7 @@ plain_archive_questions <- function(input,p,resource,tables) {
   # Reassess only this resource. A sibling's missing relationship must never
   # reopen a user-approved relationship here. Raw readable tables also let
   # already-approved semantics wait solely on their own parser prerequisite.
+  if(!is.null(p$families)&&!"linkage"%in%unlist(p$families,use.names=FALSE))return(output)
   results<-Filter(function(r)r$status=="not_evaluated",
     plain_archive_linkage_prerequisites(input,resource,tables))
   readable<-Filter(function(t)t$status=="complete"&&!is.null(t$schema),tables)

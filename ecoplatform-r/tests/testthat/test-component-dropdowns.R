@@ -26,7 +26,8 @@ test_that("dropdown headers and original example values remain escaped", {
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-    doc<-xml2::read_html(output$date_information_panel$html)
+    session$setInputs(validation_families="dates")
+    doc<-xml2::read_html(output$date_information_fields$html)
     expect_length(xml2::xml_find_all(doc,"//script[not(@type='application/json')]|//img"),0)
     expect_match(xml2::xml_text(doc),"<script>date</script>",fixed=TRUE)
     session$setInputs(info_structure_1="single",info_fields_1="0")

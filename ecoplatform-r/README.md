@@ -4,9 +4,12 @@ This R package implements local input registration, immutable configuration revi
 
 The approved guided date flow now combines **Save and generate preview** under
 **Data and configuration**, with the preview directly beneath reading settings.
-**Next** opens **Validation**, prepares information in the background and displays
-date column/format choices. Review date/geographic fields as needed, then select
-**Checks to run** at the bottom. No checks are selected by default. **Run validation**
+**Next** only opens **Validation**. Select **Checks to run** first; no checks are
+selected by default. Only selected checks trigger their information review:
+date checks request date fields/formats, geography requests coordinate fields,
+and duplicates request IDs and optional scientific fields without date-format
+inference. Compatible preparation and entered choices are retained when toggling
+other checks. Review the displayed fields, then **Run validation**
 records relevant selections and runs only the chosen linkage, date/calendar and/or
 geographic checks. Progress stays in Validation; completion opens the exact run in
 Results. Unselected drafts do not block or overwrite saved declarations. Original
@@ -49,6 +52,36 @@ has been reviewed and explicitly approved by the user for commit and push.
 The Shiny interface is in English, including clarification approvals and
 removal/restoration dialogs. Source values, user-entered text and saved history
 retain their original content. See the [English user guide and manual checks](docs/user-guide/shiny-workspace.md).
+
+**Duplicate check** combines exact repeated rows, copied content with different
+explicitly confirmed administrative IDs, and optional scientific-field comparison.
+The exact-row part requires no scientific mappings.
+It compares every decoded source field within each table, including source IDs,
+and saves repeated groups with source-row numbers, counts and coverage. Case,
+spaces and numeric spellings remain distinct. No records are changed or removed;
+equal rows do not establish the same ecological observation when sampling context
+is missing. See the [exact-row guide](docs/user-guide/exact-repeated-rows.md).
+
+**Scientific-field duplicate candidates**, within Duplicate check, adds confirmed within-table comparison
+profiles for abundance, biological measurements and environmental measurements.
+Results separate exact matches on selected information, differing values in a
+confirmed observation-unit context and insufficient selected information. Source IDs may differ;
+replicate/sample/individual/depth/type/unit fields distinguish observations when
+selected. Broad shared context is not enough to label differing individuals as
+conflicts. All outcomes share one Duplicate check result view; category counts
+can overlap. Original text and saved history are preserved. See the
+[scientific comparison guide](docs/user-guide/scientific-duplicates.md).
+
+Scientific duplicate profiles also accept optional latitude/longitude and datum
+fields alongside locality. Available coordinate pairs constrain matching; missing
+coordinates use locality with a visible less-precise flag. Unknown datum retains
+coordinate constraints with an uncertain-reference flag. Precision and original
+coordinate values are saved with each finding; no spatial conversion is applied.
+
+Scientific duplicate comparisons also offer optional **Time fields**, including
+split hour/minute/second columns. Times distinguish observation context exactly
+as supplied, without time-zone conversion. Combined timestamps are selected once
+under Date; a blank selected time is insufficient information.
 
 ## Launch the interface
 
