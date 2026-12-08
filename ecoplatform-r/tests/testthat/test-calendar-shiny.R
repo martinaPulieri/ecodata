@@ -5,8 +5,8 @@ test_that("ordinary Shiny Run saves calendar results and exposes separate SQL fi
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id,
         view="validation",validation_families="dates")
-      click<-list(token=current_context()$token,request_id=validation$local$form$request_id)
-      session$setInputs(validation_run=click)
+      click<-prepare_guided_test_run(session,repo,current_context(),date_information,"dates")
+      session$setInputs(date_run=click)
       id<-validation$local$active_operation
       session$setInputs(validation_result=id,calendar_filter="impossible_date",calendar_page=1,calendar_page_size="25")
       expect_match(output$calendar_saved_panel$html,"Saved calendar validity",fixed=TRUE)
@@ -20,7 +20,7 @@ test_that("ordinary Shiny Run saves calendar results and exposes separate SQL fi
       session$setInputs(calendar_filter="valid_date")
       expect_equal(validation$calendar$details()$total,1)
       expect_match(output$calendar_saved_details,"29/02/2020",fixed=TRUE)
-      session$setInputs(validation_run=click)
+      session$setInputs(date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),1)
       expect_true(get_validation_result(repo,id)$calendar_validation)
     })

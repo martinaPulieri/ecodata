@@ -106,16 +106,16 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         Group=if(is.null(r$group_id))"" else r$group_id,Mapping=if(is.null(r$mapping_id))"" else r$mapping_id)
       if(kind%in%c("duplicate_check","duplicates")&&identical(r$contract_version,"user-duplicate-group-1.0"))return(data.frame(
         Table=binding$Table,Comparison=r$comparison$name,Outcome=duplicate_outcome_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
-        "Compared columns"=scientific_duplicate_column_display(r,r$comparison$columns),
+        "Compared columns"=duplicate_column_display(r,r$comparison$columns),
         "Rows, IDs and source values"=duplicate_original_display(r),Explanation=r$reason,check.names=FALSE))
-      if(kind=="duplicate_check")return(data.frame(Table=binding$Table,Outcome=duplicate_outcome_label(r),Precision=scientific_spatial_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
-        "Source values"=if(identical(r$family,"scientific_duplicates"))scientific_duplicate_original_display(r) else duplicate_original_display(r),
+      if(kind=="duplicate_check")return(data.frame(Table=binding$Table,Outcome=duplicate_outcome_label(r),Precision=duplicate_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
+        "Source values"=if(identical(r$family,"scientific_duplicates"))duplicate_member_values_display(r) else duplicate_original_display(r),
         Explanation=r$reason,check.names=FALSE))
       if(kind=="scientific_duplicates")return(data.frame(binding,Outcome=scientific_duplicate_label(r$classification),
-        Profile=geographic_display(r$comparison$profile),Precision=scientific_spatial_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
-        "Selected scientific values"=scientific_duplicate_original_display(r),
-        "Differing source columns"=scientific_duplicate_column_display(r,r$differing_columns),
-        "Missing selected columns"=scientific_duplicate_column_display(r,r$missing_columns),
+        Profile=geographic_display(r$comparison$profile),Precision=duplicate_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
+        "Selected scientific values"=duplicate_member_values_display(r),
+        "Differing source columns"=duplicate_column_display(r,r$differing_columns),
+        "Missing selected columns"=duplicate_column_display(r,r$missing_columns),
         Explanation=r$reason,check.names=FALSE))
       if(kind=="duplicates")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,
         Members=r$member_count,Rows=duplicate_rows_display(r),
@@ -128,7 +128,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         "Evidence limit"=if(identical(r$target$kind,"column"))paste("Up to three examples per group;",r$profile$coverage,"row coverage") else if(isTRUE(r$positions_truncated))paste("First",length(r$positions),"of",r$matched_character_count,"matched characters") else "All matched character positions",
         Explanation=r$reason,check.names=FALSE))
       if(kind=="findings")return(data.frame(binding,Rule=r$rule_id,Severity=r$severity,Locations=if(identical(r$family,"scientific_duplicates")||identical(r$family,"duplicates"))duplicate_rows_display(r) else if(identical(r$family,"structure"))structure_location_label(r) else paste(unlist(r$row_locators),collapse="; "),
-        Original=if(identical(r$family,"scientific_duplicates"))scientific_duplicate_original_display(r) else if(identical(r$family,"duplicates"))duplicate_original_display(r) else if(identical(r$family,"structure")) {
+        Original=if(identical(r$family,"scientific_duplicates"))duplicate_member_values_display(r) else if(identical(r$family,"duplicates"))duplicate_original_display(r) else if(identical(r$family,"structure")) {
           if(identical(r$target$kind,"column"))structure_examples_display(r$profile) else structure_original_display(r$original_values[[1]])
         } else paste(vapply(r$original_values,function(x)json_text(x),character(1)),collapse="; "),
         Explanation=geographic_display(r$reason),check.names=FALSE))

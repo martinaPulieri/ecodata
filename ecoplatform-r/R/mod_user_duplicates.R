@@ -1,4 +1,4 @@
-# New workspace editor; legacy scientific modules remain available to history/API.
+# Current duplicate editor; historical execution remains in the service layer.
 workspace_user_duplicates <- function(input,output,session,repo,current_context,prepared_request,state) {
   ns<-session$ns
   active<-validation_information_section(input,current_context,c("duplicate_check","duplicates"))
@@ -14,7 +14,7 @@ workspace_user_duplicates <- function(input,output,session,repo,current_context,
   }
   compatible<-function(t,saved){
     resource<-Filter(function(r)identical(r$resource_id,t$resource_id),prepared_request()$preparation$resources)
-    !is.null(saved)&&contract_equal(saved$table,t$schema)&&identical(saved$reading_hash,scientific_reading_hash(t))&&
+    !is.null(saved)&&contract_equal(saved$table,t$schema)&&identical(saved$reading_hash,duplicate_reading_hash(t))&&
       length(resource)==1L&&identical(saved$source_sha256,resource[[1]]$sha256)
   }
   initial<-function(t){
@@ -81,7 +81,7 @@ workspace_user_duplicates <- function(input,output,session,repo,current_context,
     shiny::observeEvent(input[[paste0(p,"all")]],bulk(seq_along(t$schema$headers)-1L),ignoreInit=TRUE,priority=100)
     shiny::observeEvent(input[[paste0(p,"clear")]],bulk(integer()),ignoreInit=TRUE,priority=100)
     shiny::observeEvent(input[[paste0(p,"apply")]],{
-      span<-tryCatch(taxon_column_range(length(t$schema$headers),input[[paste0(p,"first")]],input[[paste0(p,"last")]])$selected,error=identity)
+      span<-tryCatch(duplicate_column_range(length(t$schema$headers),input[[paste0(p,"first")]],input[[paste0(p,"last")]])$selected,error=identity)
       if(inherits(span,"error"))shiny::showNotification(conditionMessage(span),type="error",session=session) else bulk(span)
     },ignoreInit=TRUE,priority=100)
     shiny::observeEvent(input[[paste0(p,"remove")]],{
@@ -108,7 +108,7 @@ workspace_user_duplicates <- function(input,output,session,repo,current_context,
       mode="selected",columns=integer(),blank_policy="literal",display_id_columns=integer())
     items[[table_key(t)]]<-defs;drafts$items<-items
   },ignoreInit=TRUE,priority=100)
-  output$scientific_duplicate_panel<-shiny::renderUI({
+  output$duplicate_panel<-shiny::renderUI({
     if(!active())return(NULL)
     ts<-tables();t<-shiny::isolate(selected())
     shiny::tagList(shiny::h3("Duplicate check settings"),

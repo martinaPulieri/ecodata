@@ -80,7 +80,7 @@ run_duplicate_family <- function(repo,frozen,limits,cancelled,progress=function(
     if(snapshot$version=="exact-duplicates-1.1"&&length(comparison)==1L&&identical(comparison[[1]]$status,"confirmed")){
       cmp<-comparison[[1]]
       resource<-Filter(function(r)identical(r$resource_id,t$resource_id),prepared$resources)
-      valid<-contract_equal(cmp$table,t$schema)&&identical(cmp$reading_hash,scientific_reading_hash(t))&&
+      valid<-contract_equal(cmp$table,t$schema)&&identical(cmp$reading_hash,duplicate_reading_hash(t))&&
         length(resource)==1L&&identical(cmp$source_sha256,resource[[1]]$sha256)
       ids<-unlist(cmp$record_id_columns,use.names=FALSE)
       if(valid&&length(ids)){

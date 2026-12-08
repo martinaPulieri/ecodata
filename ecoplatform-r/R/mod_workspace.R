@@ -5,11 +5,9 @@
 #' context token; server guards also reject historical or stale revision writes.
 #' @param id Shiny module namespace.
 #' @param repo Open, session-owned repository handle.
-#' @param duplicate_settings Duplicate settings module; defaults to the user-defined
-#'   comparison editor. The legacy module can be supplied for compatible tooling.
 #' @return List of reactive context/inspection accessors for app composition.
 #' @export
-workspace_server <- function(id, repo, duplicate_settings=workspace_user_duplicates) {
+workspace_server <- function(id, repo) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
     state <- shiny::reactiveValues(source_tick = 0L, history_tick = 0L,
@@ -106,11 +104,6 @@ workspace_server <- function(id, repo, duplicate_settings=workspace_user_duplica
       shiny::updateTabsetPanel(session,"view",selected="config")
       tell("Inputs registered. Original files are preserved; you can configure how they are read.")
     }))
-    shiny::observeEvent(input$refresh, {
-      state$source_tick <- state$source_tick + 1L
-      state$history_tick <- state$history_tick + 1L
-      if (!is.null(selected_version()) && nzchar(selected_version())) refresh_configs(selected_version())
-    })
     shiny::observeEvent(input$init_config, attempt(function() {
       shiny::req(selected_version())
       row <- lifecycle$selected()
@@ -309,7 +302,7 @@ workspace_server <- function(id, repo, duplicate_settings=workspace_user_duplica
       check_form,state,refresh_configs,tell,attempt,validation)
     geography_information <- workspace_geographic_information(input,output,session,repo,current_context,
       check_form,state,refresh_configs,tell,attempt,shiny::reactive(date_information$local$request))
-    scientific_information <- duplicate_settings(input,output,session,repo,current_context,
+    duplicate_information <- workspace_user_duplicates(input,output,session,repo,current_context,
       shiny::reactive(date_information$local$request),state)
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)
   })

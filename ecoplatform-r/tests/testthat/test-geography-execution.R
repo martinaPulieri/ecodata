@@ -64,8 +64,8 @@ test_that("Shiny explicitly selects geography and browses saved scientific resul
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id,
         validation_families="geography",validation_reference_root="")
-      form<-validation$local$form
-      session$setInputs(validation_run=list(token=current_context()$token,request_id=form$request_id))
+      click<-prepare_guided_test_run(session,repo,current_context(),date_information,"geography")
+      session$setInputs(date_run=click)
       id<-validation$local$active_operation
       expect_equal(unlist(get_validation_run(repo,id)$request$families),"geography")
       session$setInputs(validation_result=id,validation_detail="geography",validation_page=1,validation_page_size="25",validation_filter="")
@@ -81,8 +81,8 @@ test_that("Shiny explicitly selects geography and browses saved scientific resul
       session$setInputs(validation_filter="finding")
       expect_equal(validation$details()$total,2)
       session$setInputs(validation_families=NULL)
-      form<-validation$local$form
-      session$setInputs(validation_run=list(token=current_context()$token,request_id=form$request_id))
+      click<-list(token=current_context()$token,request_id=date_information$local$request_id)
+      session$setInputs(date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),1)
     })
   },start_validation_worker=launch,.package="ecodata")

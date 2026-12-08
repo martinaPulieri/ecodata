@@ -1,10 +1,10 @@
 # Saved calendar validation results
 
-New date validation runs save calendar results automatically. Confirm date fields
-and their format under Missing information, then use Run validation there or on
-the Validation tab. The Date formats and calendar validity option runs both
-assessments in the same background process. Follow progress or cancel the whole
-run on the Validation tab.
+New date validation runs save calendar results automatically. On Validation,
+select Date formats and calendar validity under Checks to run, then select date
+fields and formats from the dropdowns. The single Run validation action saves
+the selections and runs both assessments in the same background process. Follow
+progress or cancel the whole run on the Validation tab.
 
 Under Results, select the run and review Saved calendar validity. Counts, filters
 and paginated source rows remain available after reloading the browser, reopening

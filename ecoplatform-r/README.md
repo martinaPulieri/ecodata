@@ -7,7 +7,7 @@ The approved guided date flow now combines **Save and generate preview** under
 **Next** only opens **Validation**. Select **Checks to run** first; no checks are
 selected by default. Only selected checks trigger their information review:
 date checks request date fields/formats, geography requests coordinate fields,
-and duplicates request IDs and optional scientific fields without date-format
+and duplicates request named column comparisons without date-format
 inference. Compatible preparation and entered choices are retained when toggling
 other checks. Review the displayed fields, then **Run validation**
 records relevant selections and runs only the chosen linkage, date/calendar and/or
@@ -16,6 +16,13 @@ Results. Unselected drafts do not block or overwrite saved declarations. Origina
 values are preserved. See the [validation guide](docs/user-guide/validation-results.md),
 [date workflow guide](docs/user-guide/date-workflow.md) and
 [architecture](docs/architecture/date-workflow.md).
+
+**Duplicate check** supports independent named comparisons using one column,
+multiple columns or the entire row. Column ranges, Select all and Clear simplify
+wide tables. IDs selected for display do not exclude them from comparisons.
+See [user-defined comparisons](docs/user-guide/user-defined-duplicates.md) and
+the example `tools/manual-user-duplicates.R`. Historical scientific execution
+APIs and saved results remain supported; their superseded editor has been removed.
 
 **Text structure: whitespace, special characters and column types** is an additional optional
 check for original headers and decoded cells. It reports whitespace, invisible/

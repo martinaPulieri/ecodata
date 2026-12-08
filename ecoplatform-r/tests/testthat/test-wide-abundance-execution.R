@@ -9,7 +9,7 @@ test_that("wide worker freezes rules and saves sample-level evidence with origin
   expect_equal(records[[1]]$comparison$layout,"wide")
   expect_true(verify_input(repo,f$v$version_id)$ok)
   conflict<-query_validation_details(repo,op$operation_id,"scientific_duplicates",status="conflicting")$records[[1]]
-  expect_match(scientific_duplicate_original_display(conflict),"TaxonA")
+  expect_match(duplicate_member_values_display(conflict),"TaxonA")
 })
 
 test_that("wide comparisons without replica fields disclose that distinction is unavailable", {

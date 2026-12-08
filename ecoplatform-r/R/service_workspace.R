@@ -57,15 +57,3 @@ run_workspace_inspection <- function(repo, version_id, config_id, actor_id, expe
     if (limited) "One or more resources have explicit inspection limitations" else "Bounded lexical preview; no scientific validation")
   list(inspection = result, operation_id = id)
 }
-
-workspace_version_choices <- function(repo, state = "active") {
-  versions <- list_workspace_inputs(repo, state)
-  if (!nrow(versions)) return(character())
-  titles <- vapply(versions$version_id, function(id) {
-    x <- get_input(repo, id)
-    title <- x$metadata$title
-    if (is.null(title) || !is.character(title) || length(title) != 1L || !nzchar(title)) title <- x$resources$original_name[1]
-    paste0(title, " \u00b7 ", substr(id, nchar(id) - 7L, nchar(id)))
-  }, character(1))
-  stats::setNames(rev(versions$version_id), rev(titles))
-}

@@ -8,12 +8,12 @@ duplicate_rows_display <- function(record) {
 duplicate_original_display <- function(record) {
   if(identical(record$contract_version,"user-duplicate-group-1.0")){
     record$comparison<-list(columns=list(selected=unique(c(unlist(record$comparison$display_id_columns),unlist(record$comparison$columns)))))
-    return(scientific_duplicate_original_display(record))
+    return(duplicate_member_values_display(record))
   }
   if(identical(record$classification,"copied_content")){
     ids<-unlist(record$record_id_columns,use.names=FALSE)
     record$comparison<-list(columns=list(content=as.list(c(ids,setdiff(seq_along(record$headers)-1L,ids)))))
-    return(scientific_duplicate_original_display(record))
+    return(duplicate_member_values_display(record))
   }
   positions<-utils::head(seq_along(record$original_row),20L)
   paste0(paste(vapply(positions,function(i)paste0("[",i,"] ",

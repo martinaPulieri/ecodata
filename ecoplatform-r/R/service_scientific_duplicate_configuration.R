@@ -4,8 +4,6 @@ scientific_duplicate_comparisons <- function(cfg,table_id=NULL) {
   if(is.null(table_id))out else Filter(function(c)identical(c$table$table_id,table_id),out)
 }
 
-scientific_reading_hash <- function(t) hash_text(json_text(list(parser=t$parser,
-  header_present=t$header_present,record_separator=t$record_separator)))
 
 # The prepared request is server-owned. Client choices are positions only; schema,
 # effective parser and source hash always come from the authoritative preparation.
@@ -39,7 +37,7 @@ scientific_duplicate_draft_metadata <- function(cfg,draft,actor_id) {
     result<-list(contract_version=if(automatic)"scientific-comparison-1.2" else if(wide)"scientific-comparison-1.1" else "scientific-comparison-1.0",table=t$schema,profile=d$profile,
       record_id_columns=as.list(ids),assess_conflicts=isTRUE(d$assess_conflicts),
       columns=lapply(columns,unname),missing_markers=as.list(unique(markers)),location_precision=location,
-      source_sha256=resource[[1]]$sha256,reading_hash=scientific_reading_hash(t),
+      source_sha256=resource[[1]]$sha256,reading_hash=duplicate_reading_hash(t),
       status="confirmed",actor_id=scalar_text(actor_id,"actor_id"),confirmed_at=utc_now(),
       config_id=cfg$config_id,config_hash=cfg$context_hash,
       evidence="Operator confirmed comparison fields and reviewed sampling distinctions, types and units; only selected exact information is compared")
@@ -88,7 +86,7 @@ save_scientific_duplicate_declarations <- function(repo,request,declarations,act
   for(d in declarations){
     actual<-find_prepared_table(fresh,d$table_id);reviewed<-find_prepared_table(request$preparation,d$table_id)
     if(is.null(actual$schema)||is.null(reviewed)||!contract_equal(actual$schema,reviewed$schema)||
-       !identical(scientific_reading_hash(actual),scientific_reading_hash(reviewed)))stop("Scientific table context changed; prepare again")
+       !identical(duplicate_reading_hash(actual),duplicate_reading_hash(reviewed)))stop("Scientific table context changed; prepare again")
   }
   if(!isTRUE(verify_input(repo,cfg$version_id)$ok))stop("Scientific source integrity failed")
   metadata<-scientific_duplicate_draft_metadata(cfg,list(request=request,declarations=declarations),actor_id)

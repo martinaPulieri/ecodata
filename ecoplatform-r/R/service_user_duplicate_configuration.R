@@ -19,7 +19,7 @@ user_duplicate_draft_metadata <- function(cfg,draft,actor_id) {
     if(anyDuplicated(vapply(comparisons,`[[`,character(1),"name")))stop("Comparison names must be unique within a table")
     resource<-Filter(function(r)identical(r$resource_id,t$resource_id),request$preparation$resources)
     if(length(resource)!=1L||!isTRUE(resource[[1]]$integrity_ok))stop("Duplicate comparison source integrity failed")
-    list(table=t$schema,reading_hash=scientific_reading_hash(t),source_sha256=resource[[1]]$sha256,
+    list(table=t$schema,reading_hash=duplicate_reading_hash(t),source_sha256=resource[[1]]$sha256,
       comparisons=comparisons)
   })
   metadata<-cfg$metadata
@@ -39,7 +39,7 @@ save_user_duplicate_declarations <- function(repo,request,tables,actor_id) {
     expected_workspace_revision=request$workspace_revision)
   for(item in metadata$user_duplicate_comparisons$tables){
     t<-find_prepared_table(actual,item$table$table_id)
-    if(is.null(t)||!contract_equal(item$table,t$schema)||!identical(item$reading_hash,scientific_reading_hash(t)))
+    if(is.null(t)||!contract_equal(item$table,t$schema)||!identical(item$reading_hash,duplicate_reading_hash(t)))
       stop("Duplicate comparison table changed; prepare again")
   }
   save_configuration(repo,cfg$version_id,parsers=cfg$parsers,metadata=metadata,schema=cfg$schema,

@@ -57,44 +57,6 @@ test_that("time confirmation, saved evidence and restart use the frozen selected
   expect_true(verify_input(repo,f$v$version_id)$ok)
 })
 
-test_that("time can be selected in Shiny and edits require fresh confirmation", {
-  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,time,place,value\n2020,08:00,A,5\n2020,08:00,A,5\n2020,09:00,A,5\n'))
-  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
-  testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
-      session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
-      session$setInputs(form_context=current_context()$token)
-      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-      t<-request$preparation$tables[[1]]
-      session$setInputs(validation_families="scientific_duplicates",sd_table=t$table_id)
-      p<-scientific_duplicate_input_prefix(current_context()$token,t$table_id)
-      draft<-stats::setNames(list("environmental_measurement","0","1","2","3","locality","",TRUE),
-        paste0(p,c("profile","date","time","location","values","precision","markers","confirmed")))
-      do.call(session$setInputs,draft)
-      expect_match(output$scientific_duplicate_fields$html,"Time fields",fixed=TRUE)
-      click<-list(token=current_context()$token,request_id=date_information$local$request_id)
-      do.call(session$setInputs,stats::setNames(list(character()),paste0(p,"time")))
-      session$setInputs(date_run=click)
-      expect_equal(nrow(list_configurations(repo,f$v$version_id)),1L)
-      expect_equal(nrow(list_validation_runs(repo)),0L)
-      do.call(session$setInputs,stats::setNames(list("1",FALSE),paste0(p,c("time","confirmed"))))
-      do.call(session$setInputs,stats::setNames(list(TRUE),paste0(p,"confirmed")))
-      session$setInputs(date_run=click)
-      id<-date_information$local$operation
-      expect_false(is.null(id));if(is.null(id))stop(state$notice)
-      run<-get_validation_run(repo,id)
-      expect_equal(unlist(run$frozen$configuration$metadata$scientific_duplicate_confirmation$comparisons[[1]]$columns$time),1L)
-      expect_equal(get_validation_summary(repo,id)$scientific_duplicate_counts$matching_rows,2L)
-      session$setInputs(config=run$frozen$config_id)
-      refreshed<-prepare_date_information(repo,f$v$version_id,run$frozen$config_id)
-      date_information$local$request<-refreshed;date_information$local$status<-"ready";session$flushReact()
-      p<-scientific_duplicate_input_prefix(current_context()$token,t$table_id)
-      html<-xml2::read_html(output$scientific_duplicate_fields$html)
-      selected<-xml2::xml_find_all(html,paste0("//select[@id='",session$ns(paste0(p,"time")),"']/option[@selected]"))
-      expect_equal(xml2::xml_attr(selected,"value"),"1")
-    })
-  },start_validation_worker=function(repo,id)execute_validation_run(repo$root,id,"time-shiny-worker"),.package="ecodata")
-})
 
 test_that("older scientific rule snapshots keep date-only comparison behavior", {
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,time,place,value\n2020,08:00,A,5\n2020,09:00,A,5\n'))

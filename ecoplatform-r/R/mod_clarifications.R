@@ -33,15 +33,6 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
     shiny::req(length(found)==1L)
     found[[1]]
   })
-  shiny::observeEvent(input$clarify_load,attempt(function() {
-    ctx<-check_form()
-    local$draft<-NULL;local$request<-NULL
-    local$request<-if(is.function(state$validation_information_request))state$validation_information_request() else
-      shiny::withProgress(message="Checking required information",value=0.2,
-        prepare_clarifications(repo,ctx$version_id,ctx$config$config_id,ctx$workspace_revision))
-    if(is.null(local$request))stop("Select checks and wait for their information review first")
-    tell("Information checked. Suggestions await your approval.","info")
-  }))
 
   output$clarification_panel <- shiny::renderUI({
     ctx<-current_context()
@@ -54,8 +45,7 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
       shiny::p("Different datasets may require different information. Each question explains which checks depend on the answer."),
       shiny::div(class="alert alert-info",
         "Suggestions are drafts. Only Approve and save applies an answer in a new revision. Independent checks remain available; no scientific checks are run here."),
-      if(editable&&!is.function(state$validation_information_request))shiny::actionButton(ns("clarify_load"),"Check missing information",class="btn-primary")
-      else if(editable)shiny::p("Questions below apply only to the selected checks.")
+      if(editable)shiny::p("Questions below apply only to the selected checks.")
       else shiny::p("Historical or removed view: answers are read-only. Select the latest active revision to answer."),
       if(!is.null(local$request)&&!length(questions))shiny::p("No clarification is required for this file in the selected configuration."),
       if(length(questions))shiny::tagList(

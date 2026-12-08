@@ -1,7 +1,8 @@
 # Separate date columns with partial precision
 
-After generating the preview, select **Next** and choose a **Date structure**
-under **Missing information**:
+After generating the preview, select **Next** to open Validation. Select
+**Date formats and calendar validity** under **Checks to run**, then choose a
+**Date structure**:
 
 | Date structure | Columns to select | Supplied precision |
 |---|---|---|

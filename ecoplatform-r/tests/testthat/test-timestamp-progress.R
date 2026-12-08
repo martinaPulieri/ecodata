@@ -31,8 +31,8 @@ test_that("the Validation panel displays activity for a queued run and hides it 
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
-      form<-validation$local$form
-      session$setInputs(validation_families=c("linkage","dates"),validation_run=list(token=current_context()$token,request_id=form$request_id))
+      click<-prepare_guided_test_run(session,repo,current_context(),date_information,"structure")
+      session$setInputs(date_run=click)
       expect_match(output$validation_panel$html,'aria-label="Validation progress"',fixed=TRUE)
       id<-validation$local$active_operation
       session$setInputs(validation_cancel=list(token=current_context()$token,operation_id=id))

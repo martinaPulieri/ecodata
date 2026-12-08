@@ -4,7 +4,7 @@ validation_selected_families <- function(families) {
   if (!length(families)) stop("Select at least one check to run")
   if (!is.character(families) || anyNA(families) || anyDuplicated(families) ||
       any(!families %in% c("linkage", "dates", "geography", "structure", "duplicate_check", "duplicates", "scientific_duplicates"))) stop("Unsupported check selection")
-  unique(unlist(lapply(families,function(f)if(f=="duplicate_check")c("duplicates","scientific_duplicates") else f),use.names=FALSE))
+  unique(replace(families,families=="duplicate_check","duplicates"))
 }
 
 # Track the exact run across the guided form's own saved-configuration transition.

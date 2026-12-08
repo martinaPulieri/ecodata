@@ -1,16 +1,17 @@
 # Missing-information questions and approved answers
 
-The current date UI follows [date-workflow.md](date-workflow.md): **Next** checks
-information in the background, date fields/formats appear in bullets, and **Run
-validation** records declarations without semantic-role or evidence inputs. The
-date-role/review API workflow described below is retained for historical records
-and programmatic callers. Non-date technical questions retain review/approval,
-with automatic provenance in place of a required evidence text field.
+The current UI follows [date-workflow.md](date-workflow.md): **Next** only opens
+Validation. Selecting **Checks to run** prepares information for those checks.
+Date fields/formats use dropdowns; **Run validation** saves the selected
+declarations. No manual missing-information scan button is needed.
 
-Open **Missing information** for an active input and its latest configuration.
-Choose **Check missing information**. The application reads complete tables
-within the Step 2B quotas, then shows questions for the selected file. Each
-question explains why information is needed and which prerequisites depend on it.
+Select the needed checks for an active input and its latest configuration.
+Non-date reading or relationship questions appear only when relevant to the
+selected checks. Review and approve those answers explicitly. Each question
+explains its dependent checks; source values remain unchanged.
+
+The date-role/review API described below remains available to programmatic
+callers and for historical records; it is not the current date-selection UI.
 
 Supported answers:
 - Parser: encoding, separator, decimal declaration and quoting. An ambiguous

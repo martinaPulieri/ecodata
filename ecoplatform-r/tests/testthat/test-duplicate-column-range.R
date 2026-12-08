@@ -1,0 +1,11 @@
+test_that("inclusive taxon ranges exclude metadata and preserve source positions", {
+  r<-duplicate_column_range(236,"9","235",c("0","6","7","8"))
+  expect_equal(r$selected,9:235);expect_equal(length(r$selected),227L)
+  expect_length(r$excluded,0L)
+  r<-duplicate_column_range(9,"0","8",c("0","1","2","3","4","5","6"))
+  expect_equal(r$selected,c(7L,8L));expect_equal(r$excluded,0:6)
+  expect_equal(duplicate_column_range(3,"1","1","1")$selected,integer())
+  expect_error(duplicate_column_range(9,"8","2",integer()),"first|order|before")
+  expect_error(duplicate_column_range(9,"0","9",integer()),"column|outside")
+  expect_error(duplicate_column_range(9,NULL,"8",integer()),"Choose|first")
+})

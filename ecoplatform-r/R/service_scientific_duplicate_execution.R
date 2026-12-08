@@ -91,7 +91,7 @@ run_scientific_duplicate_family <- function(repo,frozen,limits,cancelled,progres
     if(!snapshot$version%in%c("scientific-duplicates-1.3","scientific-duplicates-1.4","scientific-duplicates-1.5")&&any(c("latitude","longitude","datum")%in%names(comparison$columns)))
       stop("Coordinate comparison requires scientific duplicate catalogue 1.3")
     resources<-Filter(function(r)identical(r$resource_id,t$resource_id),prepared$resources)
-    if(!contract_equal(comparison$table,t$schema)||!identical(comparison$reading_hash,scientific_reading_hash(t))||
+    if(!contract_equal(comparison$table,t$schema)||!identical(comparison$reading_hash,duplicate_reading_hash(t))||
        length(resources)!=1L||!identical(comparison$source_sha256,resources[[1]]$sha256)){
       m$reason<-"Confirmed scientific source/schema/reading context changed; confirm again"
       m$checks<-scientific_duplicate_checks(m,snapshot$snapshot);return(m)

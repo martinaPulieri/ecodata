@@ -1,8 +1,8 @@
-# Validation integration shares the workspace selection, but owns its exact
-# submission token and result selection. No table scanning occurs in Run handlers.
+# Saved run selection, progress, cancellation and result browsing. The guided
+# selected-check workflow owns submission and its source-bound request token.
 workspace_validation <- function(input,output,session,repo,current_context,state,tell,attempt) {
   ns<-session$ns
-  local<-shiny::reactiveValues(form=NULL,submitted_key=NULL,active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL,selection_context=NULL)
+  local<-shiny::reactiveValues(active_operation=NULL,runs=data.frame(),active_run=NULL,legacy=data.frame(),select_state=NULL,selection_context=NULL)
   calendar<-workspace_calendar_results(input,output,session,repo,local)
   # A file changes before its configuration selector echoes back from the browser.
   # Expire navigation/choices on that raw identity, even while context is invalid.
@@ -14,9 +14,7 @@ workspace_validation <- function(input,output,session,repo,current_context,state
     }
   },ignoreNULL=FALSE)
   shiny::observeEvent(current_context()$token,{
-    ctx<-current_context()
-    local$form<-list(token=ctx$token,request_id=new_id(repo,"validation_request"))
-    local$submitted_key<-NULL;local$active_operation<-NULL;local$active_run<-NULL
+    local$active_operation<-NULL;local$active_run<-NULL
   },ignoreInit=FALSE)
   refresh<-function(){
     refresh_validation_workers(repo)
@@ -40,11 +38,6 @@ workspace_validation <- function(input,output,session,repo,current_context,state
       state$validation_watch<-NULL
       if(local$active_run$status%in%c("completed","completed_with_limitations"))state$validation_preferred<-watch$operation_id
     }
-    submitted<-shiny::isolate(local$submitted_key)
-    if(!is.null(submitted)&&!is.null(shiny::isolate(local$active_run))&&
-       !shiny::isolate(local$active_run$status)%in%c("queued","running")) {
-      local$form<-list(token=ctx$token,request_id=new_id(repo,"validation_request"));local$submitted_key<-NULL
-    }
     choices<-if(nrow(rows))stats::setNames(rows$operation_id,paste(rows$created_at,validation_status_label(rows$status),sep=" \u2014 ")) else character()
     chosen<-shiny::isolate(input$validation_result)
     preferred<-shiny::isolate(state$validation_preferred)
@@ -61,35 +54,6 @@ workspace_validation <- function(input,output,session,repo,current_context,state
   }
   shiny::observe({shiny::invalidateLater(800,session);current_context();shiny::isolate(refresh())})
 
-  check_click<-function(payload){
-    ctx<-current_context();form<-local$form
-    if(!is.list(payload)||is.null(form)||!identical(payload$token,ctx$token)||
-       !identical(payload$request_id,form$request_id))stop("The validation button context has changed. Reload and try again.")
-    assert_workspace_active(repo,ctx$version_id,ctx$workspace_revision)
-    ctx
-  }
-  shiny::observeEvent(input$validation_run,attempt(function(){
-    ctx<-check_click(input$validation_run)
-    if(nrow(local$legacy))stop("Cancel the legacy validation intent before starting a new run")
-    pending<-list_validation_runs(repo,ctx$version_id)
-    pending<-pending[pending$status%in%c("queued","running"),,drop=FALSE]
-    if(nrow(pending)) {
-      existing<-get_operation(repo,pending$operation_id[1])$operation$request_id
-      if(existing!=input$validation_run$request_id)stop("A validation run for this version is already queued or running")
-    }
-    families<-validation_selected_families(input$validation_families)
-    if(!is.null(user_duplicate_settings(ctx$config)))families<-setdiff(families,"scientific_duplicates")
-    op<-submit_validation_run(repo,ctx$version_id,ctx$config$config_id,workspace_actor(input),
-      input$validation_run$request_id,ctx$workspace_revision,families=families,
-      reference_root=if(is.null(input$validation_reference_root))NULL else input$validation_reference_root)
-    local$submitted_key<-input$validation_run$request_id;local$active_operation<-op$operation_id
-    watch_validation_run(state,ctx,op$operation_id)
-    start_validation_worker(repo,op$operation_id)
-    state$history_tick<-state$history_tick+1L
-    refresh()
-    tell("Validation submitted. You can keep using the workspace while checks run.","info")
-  }))
-  shiny::observeEvent(input$validation_review,shiny::updateTabsetPanel(session,"view",selected="clarifications"))
   shiny::observeEvent(input$validation_legacy_cancel,attempt(function(){
     ctx<-current_context();payload<-input$validation_legacy_cancel
     if(!is.list(payload)||!identical(payload$token,ctx$token)||!payload$operation_id%in%local$legacy$operation_id)

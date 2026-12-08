@@ -6,13 +6,13 @@ test_that("workspace duplicate settings collect independent checks without scien
     session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
     session$setInputs(ud_table=request$preparation$tables[[1]]$table_id)
-    expect_match(output$scientific_duplicate_panel$html,"Add comparison",fixed=TRUE)
-    expect_false(grepl("Scientific name|Additional scientific comparison",output$scientific_duplicate_panel$html))
+    expect_match(output$duplicate_panel$html,"Add comparison",fixed=TRUE)
+    expect_false(grepl("Scientific name|Additional scientific comparison",output$duplicate_panel$html))
     draft<-state$user_duplicate_collect();expect_equal(draft$tables[[1]]$comparisons[[1]]$mode,"entire")
     session$setInputs(ud_add=1);session$flushReact()
-    ids<-scientific_information$rule_ids()
+    ids<-duplicate_information$rule_ids()
     expect_length(ids,2L)
-    p<-scientific_information$prefix(ids[[2]])
+    p<-duplicate_information$prefix(ids[[2]])
     do.call(session$setInputs,stats::setNames(list("Selected values","selected",c("1","2")),paste0(p,c("name","mode","columns"))))
     expect_equal(state$user_duplicate_collect()$tables[[1]]$comparisons[[2]]$columns,1:2)
     do.call(session$setInputs,stats::setNames(list(1),paste0(p,"clear")))
@@ -28,7 +28,7 @@ test_that("workspace duplicate settings collect independent checks without scien
     do.call(session$setInputs,stats::setNames(list(c("1","2")),paste0(p,"columns")))
     expect_equal(state$user_duplicate_collect()$tables[[1]]$comparisons[[2]]$columns,1:2)
     expect_equal(nrow(list_configurations(repo,f$v$version_id)),1L)
-    session$setInputs(ud_add=2);expect_length(scientific_information$rule_ids(),3L)
+    session$setInputs(ud_add=2);expect_length(duplicate_information$rule_ids(),3L)
   })
 })
 
@@ -41,7 +41,7 @@ test_that("guided Run saves only user comparisons and renders safe rows and IDs"
       session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
       date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
       session$setInputs(ud_table=request$preparation$tables[[1]]$table_id)
-      p<-scientific_information$prefix("entire")
+      p<-duplicate_information$prefix("entire")
       do.call(session$setInputs,stats::setNames(list("Selected values","selected","1","0"),paste0(p,c("name","mode","columns","ids"))))
       session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       id<-date_information$local$operation
@@ -68,7 +68,7 @@ test_that("saved display IDs can be cleared and stale saved positions are not re
     session$setInputs(resource=f$v$resource_ids[1],config=cfg$config_id)
     session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-    p<-scientific_information$prefix("chosen")
+    p<-duplicate_information$prefix("chosen")
     do.call(session$setInputs,stats::setNames(list("0"),paste0(p,"ids")))
     do.call(session$setInputs,stats::setNames(list(NULL),paste0(p,"ids")))
     expect_length(state$user_duplicate_collect()$tables[[1]]$comparisons[[1]]$display_id_columns,0L)
@@ -93,7 +93,7 @@ test_that("a simultaneous bulk clear and Run cannot submit stale columns",{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
       date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-      p<-scientific_information$prefix("entire")
+      p<-duplicate_information$prefix("entire")
       do.call(session$setInputs,stats::setNames(list("selected","1"),paste0(p,c("mode","columns"))))
       click<-list(token=current_context()$token,request_id=date_information$local$request_id)
       vals<-list(date_run=click);vals[[paste0(p,"clear")]]<-1
@@ -112,10 +112,10 @@ test_that("switching archive tables retains the comparisons already edited",{
     session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
     ts<-request$preparation$tables
-    session$setInputs(ud_table=ts[[1]]$table_id);panel<-output$scientific_duplicate_panel$html
-    for(i in 1:2){session$setInputs(ud_table=ts[[i]]$table_id);p<-scientific_information$prefix("entire")
+    session$setInputs(ud_table=ts[[1]]$table_id);panel<-output$duplicate_panel$html
+    for(i in 1:2){session$setInputs(ud_table=ts[[i]]$table_id);p<-duplicate_information$prefix("entire")
       do.call(session$setInputs,stats::setNames(list(paste("Check",i),"selected","1"),paste0(p,c("name","mode","columns"))))}
-    expect_identical(output$scientific_duplicate_panel$html,panel)
+    expect_identical(output$duplicate_panel$html,panel)
     draft<-state$user_duplicate_collect()
     expect_length(draft$tables,2L)
     expect_setequal(vapply(draft$tables,function(t)t$comparisons[[1]]$name,character(1)),c("Check 1","Check 2"))

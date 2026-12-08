@@ -28,7 +28,7 @@ run_user_duplicate_family <- function(repo,frozen,limits,cancelled,progress=func
     t<-find_prepared_table(prepared,item$table$table_id)
     resource<-Filter(function(r)identical(r$resource_id,item$table$resource_id),prepared$resources)
     readable<-!is.null(t)&&t$status%in%c("complete","limited")&&!is.null(t$data)&&!isTRUE(t$settings_pending)
-    valid<-readable&&contract_equal(t$schema,item$table)&&identical(scientific_reading_hash(t),item$reading_hash)&&
+    valid<-readable&&contract_equal(t$schema,item$table)&&identical(duplicate_reading_hash(t),item$reading_hash)&&
       length(resource)==1L&&identical(resource[[1]]$sha256,item$source_sha256)&&
       !clarification_parser_pending(prepared$configuration,t$resource_id)
     affected<-integer();first<-length(mappings)+1L

@@ -24,9 +24,9 @@ test_that("broad shared context is not treated as conflicting individual measure
   expect_equal(out$summary$affected_rows,2L)
 })
 
-test_that("one Duplicate check checkbox expands to compatible saved families", {
+test_that("Duplicate check selects the current family while legacy APIs remain explicit", {
   expect_error(families<-validation_selected_families("duplicate_check"),NA)
-  if(exists("families"))expect_setequal(families,c("duplicates","scientific_duplicates"))
+  if(exists("families"))expect_equal(families,"duplicates")
   html<-xml2::read_html(as.character(workspace_ui()))
   labels<-xml2::xml_text(xml2::xml_find_all(html,"//input[@name='workspace-validation_families']/following-sibling::span"))
   expect_true("Duplicate check"%in%labels)
@@ -96,61 +96,4 @@ test_that("copied evidence shares whole-group budgets and counts overlapping gro
   expect_equal(query_validation_details(repo,op2$operation_id,"duplicate_check",status="copied_content")$total,0L)
   checks<-query_validation_details(repo,op2$operation_id,"checks")$records
   expect_equal(Filter(function(c)c$rule_id=="DUP-05",checks)[[1]]$execution_state,"not_started")
-})
-
-test_that("saved IDs can be cleared and hidden conflict settings do not block record-only mode", {
-  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,date,place,value\na,2020,A,5\nb,2020,A,5\n'))
-  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
-  cfg<-save_scientific_duplicate_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,
-    profile="none",record_id_columns=0L)),"tester",TRUE)
-  request<-prepare_date_information(repo,f$v$version_id,cfg$config_id)
-  shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
-    session$setInputs(resource=f$v$resource_ids[1],config=cfg$config_id)
-    session$setInputs(form_context=current_context()$token)
-    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-    t<-request$preparation$tables[[1]]
-    session$setInputs(validation_families="duplicate_check",sd_table=t$table_id)
-    p<-scientific_duplicate_input_prefix(current_context()$token,t$table_id)
-    expect_match(output$scientific_duplicate_fields$html,'value="0" selected',fixed=TRUE)
-    do.call(session$setInputs,stats::setNames(list("0"),paste0(p,"record_ids")))
-    do.call(session$setInputs,stats::setNames(list(NULL),paste0(p,"record_ids")))
-    html<-xml2::read_html(output$scientific_duplicate_fields$html)
-    selected<-xml2::xml_find_all(html,paste0("//select[@id='",session$ns(paste0(p,"record_ids")),"']/option[@selected]"))
-    expect_length(selected,0L)
-    do.call(session$setInputs,stats::setNames(list("environmental_measurement",TRUE),paste0(p,c("profile","assess_conflicts"))))
-    do.call(session$setInputs,stats::setNames(list("none"),paste0(p,"profile")))
-    do.call(session$setInputs,stats::setNames(list(TRUE),paste0(p,"confirmed")))
-    expect_error(draft<-state$scientific_duplicate_collect(),NA)
-    expect_false(draft$declarations[[1]]$assess_conflicts)
-    expect_length(draft$declarations[[1]]$record_id_columns,0L)
-  })
-})
-
-test_that("combined Shiny control saves record IDs and invalidates edited approval", {
-  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n<script>a,5\nb,5\n'))
-  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
-  testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
-      session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
-      session$setInputs(form_context=current_context()$token)
-      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
-      t<-request$preparation$tables[[1]]
-      session$setInputs(validation_families="duplicate_check",sd_table=t$table_id)
-      p<-scientific_duplicate_input_prefix(current_context()$token,t$table_id)
-      do.call(session$setInputs,stats::setNames(list("none","0"),paste0(p,c("profile","record_ids"))))
-      do.call(session$setInputs,stats::setNames(list(TRUE),paste0(p,"confirmed")))
-      click<-list(token=current_context()$token,request_id=date_information$local$request_id)
-      session$setInputs(date_run=click)
-      id<-date_information$local$operation
-      expect_false(is.null(id));if(is.null(id))stop(state$notice)
-      run<-get_validation_run(repo,id)
-      expect_setequal(unlist(run$request$families),c("duplicates","scientific_duplicates"))
-      session$setInputs(config=run$frozen$config_id,validation_result=id,validation_detail="duplicate_check",
-        validation_filter="copied_content",validation_page=1,validation_page_size="25")
-      expect_match(output$validation_details,"Copied content with different IDs",fixed=TRUE)
-      expect_match(output$validation_details,"&lt;script&gt;a",fixed=TRUE)
-      expect_equal(length(xml2::xml_find_all(xml2::read_html(output$validation_details),"//script")),0L)
-      expect_match(output$validation_summary$html,"Unique rows across exact and copied content",fixed=TRUE)
-    })
-  },start_validation_worker=function(repo,id)execute_validation_run(repo$root,id,"unified-shiny-worker"),.package="ecodata")
 })
