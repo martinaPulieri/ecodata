@@ -29,7 +29,7 @@ prepare_date_information <- function(repo,version_id,config_id,expected_workspac
 }
 
 # Guided Run saves selected columns/formats; legacy confirmation events are optional.
-save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL,confirmations=NULL,scientific_draft=NULL) {
+save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL,confirmations=NULL,scientific_draft=NULL,user_duplicate_draft=NULL) {
   cfg<-clarification_context(repo,request)
   scalar_text(actor_id,"actor_id")
   if(!is.list(declarations)||(!length(declarations)&&!length(replace_table_ids)))stop("Select date fields or explicitly specify tables to clear")
@@ -78,6 +78,8 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
   if(!is.null(geographic_draft))metadata<-geographic_draft_metadata(cfg,geographic_draft,actor_id)
   scientific_cfg<-cfg;scientific_cfg$metadata<-metadata
   metadata<-scientific_duplicate_draft_metadata(scientific_cfg,scientific_draft,actor_id)
+  duplicate_cfg<-cfg;duplicate_cfg$metadata<-metadata
+  metadata<-user_duplicate_draft_metadata(duplicate_cfg,user_duplicate_draft,actor_id)
   metadata$date_format_selection<-date_selection_snapshot(cfg$metadata$date_format_selection,retained,mappings,receipts)
   save_configuration(repo,cfg$version_id,parsers=cfg$parsers,metadata=metadata,schema=cfg$schema,
     expected_revision=cfg$revision,actor_id=actor_id,validation_spec=spec,

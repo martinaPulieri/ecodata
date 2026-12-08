@@ -21,23 +21,31 @@ scientific_duplicate_draft_metadata <- function(cfg,draft,actor_id) {
     t<-find_prepared_table(request$preparation,d$table_id)
     if(is.null(t)||t$status!="complete"||is.null(t$schema)||isTRUE(t$settings_pending)||
        clarification_parser_pending(cfg,t$resource_id))stop("Confirm readable parser settings before scientific comparison")
-    columns<-if(identical(d$profile,"none"))list() else scientific_columns(d$profile,d$columns,length(t$schema$headers))
+    if(!is.null(d$layout)&&!d$layout%in%c("long","wide"))stop("Unsupported abundance layout")
+    wide<-identical(d$layout,"wide")
+    automatic<-identical(d$content_mode,"all_remaining")
+    if(!is.null(d$content_mode)&&!d$content_mode%in%c("all_remaining","selected_fields"))stop("Unsupported content comparison mode")
+    if(automatic)d<-validate_sample_content_comparison(d,t$schema) else if(wide)d<-validate_wide_abundance(d,t$data,unlist(t$schema$headers,use.names=FALSE))
+    columns<-if(wide)d$columns else if(identical(d$profile,"none"))list() else scientific_columns(d$profile,d$columns,length(t$schema$headers))
     ids<-record_id_positions(d$record_id_columns,length(t$schema$headers))
     if(length(intersect(ids,unlist(columns,use.names=FALSE))))stop("Record ID columns cannot also be scientific comparison fields; review the observation context")
-    if(isTRUE(d$assess_conflicts)&&!length(columns$context))stop("Confirm an observation-unit context before assessing conflicting measurements")
+    if(isTRUE(d$assess_conflicts)&&!automatic&&!length(c(columns$context,if(wide)columns$replica)))stop("Confirm an observation-unit context before assessing conflicting measurements")
     markers<-as.character(unlist(d$missing_markers,use.names=FALSE))
     contract_texts(markers,"scientific missing markers",TRUE)
     location<-if(is.null(d$location_precision))"locality" else d$location_precision
     contract_enum(location,c("locality","country"),"location precision")
     resource<-Filter(function(r)identical(r$resource_id,t$resource_id),request$preparation$resources)
     if(length(resource)!=1L||!isTRUE(resource[[1]]$integrity_ok))stop("Scientific source integrity failed")
-    list(contract_version="scientific-comparison-1.0",table=t$schema,profile=d$profile,
+    result<-list(contract_version=if(automatic)"scientific-comparison-1.2" else if(wide)"scientific-comparison-1.1" else "scientific-comparison-1.0",table=t$schema,profile=d$profile,
       record_id_columns=as.list(ids),assess_conflicts=isTRUE(d$assess_conflicts),
       columns=lapply(columns,unname),missing_markers=as.list(unique(markers)),location_precision=location,
       source_sha256=resource[[1]]$sha256,reading_hash=scientific_reading_hash(t),
       status="confirmed",actor_id=scalar_text(actor_id,"actor_id"),confirmed_at=utc_now(),
       config_id=cfg$config_id,config_hash=cfg$context_hash,
       evidence="Operator confirmed comparison fields and reviewed sampling distinctions, types and units; only selected exact information is compared")
+    if(wide)result<-c(result,d[c("layout","replica_presence","coordinate_type","constant_unit","constant_crs")])
+    if(!is.null(d$content_mode))result$content_mode<-d$content_mode
+    result
   })
   retained<-Filter(function(c)!c$table$table_id%in%targets,scientific_duplicate_comparisons(cfg))
   metadata$scientific_duplicate_confirmation<-list(contract_version="scientific-duplicate-confirmation-1.0",
@@ -55,6 +63,17 @@ scientific_duplicate_draft_metadata <- function(cfg,draft,actor_id) {
 #'   assess_conflicts requires explicit TRUE and nonempty observation-unit context.
 #'   columns may include paired latitude/longitude and optional datum positions;
 #'   missing coordinates permit explicitly less-precise location-only candidates.
+#'   Abundance declarations may set layout to wide: taxon headers then identify
+#'   the selected values columns. Wide declarations require replica_presence
+#'   (columns or none), optional replica positions, coordinate_type (none,
+#'   geographic or projected), and unit columns or a constant_unit. Projected
+#'   pairs use easting/northing positions; a constant_crs may replace a datum
+#'   column. Different selected replicas and units always remain distinct.
+#'   Wide declarations may set content_mode to all_remaining: context and
+#'   confirmed administrative IDs are excluded from a server-derived content
+#'   list; all other source columns are compared literally, including blanks.
+#'   Missing content_mode preserves selected-field behavior. Mode changes need
+#'   renewed confirmation and never reinterpret historical configurations.
 #' @param actor_id Explicit operator label.
 #' @param confirmed Must be explicitly TRUE; draft fields are not approval.
 #' @return New append-only configuration preserving other settings. Stale

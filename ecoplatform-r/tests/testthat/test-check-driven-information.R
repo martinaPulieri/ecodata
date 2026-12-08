@@ -55,7 +55,7 @@ test_that("a finished no-save run can be followed by different selected checks w
       expect_equal(nrow(list_validation_runs(repo)),1L)
       session$setInputs(validation_families="duplicates",date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),2L)
-      expect_equal(nrow(list_configurations(repo,f$v$version_id)),1L)
+      expect_equal(nrow(list_configurations(repo,f$v$version_id)),2L) # duplicate definitions are saved with their run
       expect_true(verify_input(repo,f$v$version_id)$ok)
     })
   },start_validation_worker=function(repo,id)execute_validation_run(repo$root,id,"check-flow-repeat"),.package="ecodata")

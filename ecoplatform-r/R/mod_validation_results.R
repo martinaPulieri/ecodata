@@ -65,7 +65,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
       linkage=c("All outcomes"="",Linked="linked",Ambiguous="ambiguous","Missing reference"="missing_reference","Unresolved reference"="unresolved_reference","Not evaluated"="not_evaluated"),
       geography=c("All outcomes"="",Pass="pass",Finding="finding",Uncertain="uncertain","Not evaluated"="not_evaluated","Not applicable"="not_applicable"),
       structure=c("All severities"="",Warning="warning",Information="information"),
-      duplicate_check=c("All outcomes"="","Exact repeated rows"="exact","Copied content with different IDs"="copied_content","Matching scientific information"="matching","Conflicting values"="conflicting","Insufficient selected information"="insufficient"),
+      duplicate_check=c("All outcomes"="","Matching selected values"="user_match","Missing comparison data"="user_missing","Exact repeated rows"="exact","Copied content with different IDs"="copied_content","Matching scientific information"="matching","Conflicting values"="conflicting","Insufficient selected information"="insufficient"),
       duplicates=c("All groups"="",Warning="warning"),
       scientific_duplicates=c("All outcomes"="","Matching scientific information"="matching",
         "Conflicting values"="conflicting","Insufficient selected information"="insufficient"),
@@ -88,7 +88,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
       linkage=c("linked","ambiguous","missing_reference","unresolved_reference","not_evaluated"),
       geography=c("pass","finding","uncertain","not_evaluated","not_applicable"),
       structure=c("warning","information"),
-      duplicate_check=c("exact","copied_content","matching","conflicting","insufficient"),
+      duplicate_check=c("exact","copied_content","matching","conflicting","insufficient","user_match","user_missing"),
       duplicates="warning",
       scientific_duplicates=c("matching","conflicting","insufficient"),
       findings=c("critical","error","warning","information"),character())
@@ -104,6 +104,10 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     rows<-lapply(d$records,function(r){
       binding<-list(Table=if(is.null(r$table_id))"" else validation_geography_table_label(selected(),r$table_id),
         Group=if(is.null(r$group_id))"" else r$group_id,Mapping=if(is.null(r$mapping_id))"" else r$mapping_id)
+      if(kind%in%c("duplicate_check","duplicates")&&identical(r$contract_version,"user-duplicate-group-1.0"))return(data.frame(
+        Table=binding$Table,Comparison=r$comparison$name,Outcome=duplicate_outcome_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
+        "Compared columns"=scientific_duplicate_column_display(r,r$comparison$columns),
+        "Rows, IDs and source values"=duplicate_original_display(r),Explanation=r$reason,check.names=FALSE))
       if(kind=="duplicate_check")return(data.frame(Table=binding$Table,Outcome=duplicate_outcome_label(r),Precision=scientific_spatial_precision_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
         "Source values"=if(identical(r$family,"scientific_duplicates"))scientific_duplicate_original_display(r) else duplicate_original_display(r),
         Explanation=r$reason,check.names=FALSE))

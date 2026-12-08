@@ -257,7 +257,8 @@ workspace_date_information <- function(input,output,session,repo,current_context
       stop("Selected-check information is not ready or its context changed; review the selected checks again")
     pending<-list_pending_operations(repo)
     if(any(pending$version_id==ctx$version_id & pending$operation_type=="validation"))stop("A validation run is already queued or running")
-    scientific<-if("scientific_duplicates"%in%families&&is.function(state$scientific_duplicate_collect))
+    user_duplicates<-if("duplicates"%in%families&&is.function(state$user_duplicate_collect))state$user_duplicate_collect() else NULL
+    scientific<-if(is.null(user_duplicates)&&"scientific_duplicates"%in%families&&is.function(state$scientific_duplicate_collect))
       state$scientific_duplicate_collect() else NULL
     ts<-tables()
     for(i in seq_along(ts))if("dates"%in%families&&ts[[i]]$status=="complete"&&
@@ -268,17 +269,19 @@ workspace_date_information <- function(input,output,session,repo,current_context
     metadata<-geographic_draft_metadata(ctx$config,geography,workspace_actor(input))
     scientific_cfg<-ctx$config;scientific_cfg$metadata<-metadata
     metadata<-scientific_duplicate_draft_metadata(scientific_cfg,scientific,workspace_actor(input))
+    duplicate_cfg<-ctx$config;duplicate_cfg$metadata<-metadata
+    metadata<-user_duplicate_draft_metadata(duplicate_cfg,user_duplicates,workspace_actor(input))
     replacement_tables<-if("dates"%in%families)vapply(Filter(function(t)t$status=="complete",ts),`[[`,character(1),"table_id") else character()
     saved_date_tables<-vapply(Filter(function(m)!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings),
       function(m)m$table$table_id,character(1))
     save_dates<-length(declarations)>0L||any(saved_date_tables%in%replacement_tables)
     saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,workspace_actor(input),
-      replace_table_ids=replacement_tables,geographic_draft=geography,scientific_draft=scientific) else ctx$config
-    if(!save_dates&&(length(geography$replace_table_ids)||length(scientific$declarations)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
+      replace_table_ids=replacement_tables,geographic_draft=geography,scientific_draft=scientific,user_duplicate_draft=user_duplicates) else ctx$config
+    if(!save_dates&&(length(geography$replace_table_ids)||length(scientific$declarations)||!is.null(user_duplicates)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
       metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=workspace_actor(input),
       expected_workspace_revision=ctx$workspace_revision)
     op<-submit_validation_run(repo,ctx$version_id,saved$config_id,workspace_actor(input),local$submission_id,
-      ctx$workspace_revision,families=families,reference_root=input$validation_reference_root)
+      ctx$workspace_revision,families=if(is.null(user_duplicates))families else setdiff(families,"scientific_duplicates"),reference_root=input$validation_reference_root)
     local$submitted<-TRUE;local$submitted_selection<-sort(families);local$operation<-op$operation_id
     watch_validation_run(state,ctx,op$operation_id)
     refresh_configs(ctx$version_id,saved$config_id);state$source_tick<-state$source_tick+1L

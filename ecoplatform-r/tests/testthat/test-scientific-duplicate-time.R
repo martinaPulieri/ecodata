@@ -43,7 +43,7 @@ test_that("time confirmation, saved evidence and restart use the frozen selected
   if(!exists("cfg"))return()
   op<-submit_validation_run(repo,f$v$version_id,cfg$config_id,"tester","scientific-time",0L,families="scientific_duplicates")
   execute_validation_run(repo$root,op$operation_id,"time-worker")
-  expect_equal(get_validation_run(repo,op$operation_id)$frozen$scientific_duplicate_rules$version,"scientific-duplicates-1.3")
+  expect_equal(get_validation_run(repo,op$operation_id)$frozen$scientific_duplicate_rules$version,"scientific-duplicates-1.5")
   s<-get_validation_summary(repo,op$operation_id)$scientific_duplicate_counts
   expect_equal(s$matching_groups,1L);expect_equal(s$matching_rows,2L);expect_equal(s$insufficient_rows,1L)
   g<-query_validation_details(repo,op$operation_id,"scientific_duplicates",status="matching")$records[[1]]
@@ -61,7 +61,7 @@ test_that("time can be selected in Shiny and edits require fresh confirmation", 
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,time,place,value\n2020,08:00,A,5\n2020,08:00,A,5\n2020,09:00,A,5\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo),{
+    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token)
       date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()

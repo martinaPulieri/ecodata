@@ -23,7 +23,18 @@ Optional record_id_columns designate zero-based administrative ID positions
 for literal copied-content matching; profile none enables record checks only.
 assess_conflicts requires explicit TRUE and nonempty observation-unit context.
 columns may include paired latitude/longitude and optional datum positions;
-missing coordinates permit explicitly less-precise location-only candidates.}
+missing coordinates permit explicitly less-precise location-only candidates.
+Abundance declarations may set layout to wide: taxon headers then identify
+the selected values columns. Wide declarations require replica_presence
+(columns or none), optional replica positions, coordinate_type (none,
+geographic or projected), and unit columns or a constant_unit. Projected
+pairs use easting/northing positions; a constant_crs may replace a datum
+column. Different selected replicas and units always remain distinct.
+Wide declarations may set content_mode to all_remaining: context and
+confirmed administrative IDs are excluded from a server-derived content
+list; all other source columns are compared literally, including blanks.
+Missing content_mode preserves selected-field behavior. Mode changes need
+renewed confirmation and never reinterpret historical configurations.}
 
 \item{actor_id}{Explicit operator label.}
 

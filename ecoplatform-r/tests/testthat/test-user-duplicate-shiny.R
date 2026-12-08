@@ -1,0 +1,123 @@
+test_that("workspace duplicate settings collect independent checks without scientific roles",{
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,site,replica,value\n1,A,I,3\n2,A,I,3\n'))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
+    session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    session$setInputs(ud_table=request$preparation$tables[[1]]$table_id)
+    expect_match(output$scientific_duplicate_panel$html,"Add comparison",fixed=TRUE)
+    expect_false(grepl("Scientific name|Additional scientific comparison",output$scientific_duplicate_panel$html))
+    draft<-state$user_duplicate_collect();expect_equal(draft$tables[[1]]$comparisons[[1]]$mode,"entire")
+    session$setInputs(ud_add=1);session$flushReact()
+    ids<-scientific_information$rule_ids()
+    expect_length(ids,2L)
+    p<-scientific_information$prefix(ids[[2]])
+    do.call(session$setInputs,stats::setNames(list("Selected values","selected",c("1","2")),paste0(p,c("name","mode","columns"))))
+    expect_equal(state$user_duplicate_collect()$tables[[1]]$comparisons[[2]]$columns,1:2)
+    do.call(session$setInputs,stats::setNames(list(1),paste0(p,"clear")))
+    expect_error(state$user_duplicate_collect(),"updating|at least one")
+    do.call(session$setInputs,stats::setNames(list(character()),paste0(p,"columns")))
+    expect_error(state$user_duplicate_collect(),"at least one")
+    do.call(session$setInputs,stats::setNames(list(1),paste0(p,"all")))
+    expect_error(state$user_duplicate_collect(),"updating")
+    do.call(session$setInputs,stats::setNames(list(as.character(0:3)),paste0(p,"columns")))
+    expect_equal(state$user_duplicate_collect()$tables[[1]]$comparisons[[2]]$columns,0:3)
+    do.call(session$setInputs,stats::setNames(list("1","2",1),paste0(p,c("first","last","apply"))))
+    expect_error(state$user_duplicate_collect(),"updating")
+    do.call(session$setInputs,stats::setNames(list(c("1","2")),paste0(p,"columns")))
+    expect_equal(state$user_duplicate_collect()$tables[[1]]$comparisons[[2]]$columns,1:2)
+    expect_equal(nrow(list_configurations(repo,f$v$version_id)),1L)
+    session$setInputs(ud_add=2);expect_length(scientific_information$rule_ids(),3L)
+  })
+})
+
+test_that("guided Run saves only user comparisons and renders safe rows and IDs",{
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n<script>a,5\nb,5\n'))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
+      session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      session$setInputs(ud_table=request$preparation$tables[[1]]$table_id)
+      p<-scientific_information$prefix("entire")
+      do.call(session$setInputs,stats::setNames(list("Selected values","selected","1","0"),paste0(p,c("name","mode","columns","ids"))))
+      session$setInputs(date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
+      id<-date_information$local$operation
+      expect_false(is.null(id));if(is.null(id))stop(state$notice)
+      run<-get_validation_run(repo,id);expect_equal(unlist(run$request$families),"duplicates")
+      expect_null(run$frozen$scientific_duplicate_rules)
+      expect_equal(length(get_validation_summary(repo,id)$mappings),1L)
+      session$setInputs(config=run$frozen$config_id,validation_result=id,validation_detail="duplicate_check",validation_filter="user_match",validation_page=1,validation_page_size="25")
+      expect_match(output$validation_details,"Selected values",fixed=TRUE)
+      expect_match(output$validation_details,"&lt;script&gt;a",fixed=TRUE)
+      expect_match(output$validation_summary$html,"Unique rows matching at least one comparison: 2",fixed=TRUE)
+      expect_equal(length(xml2::xml_find_all(xml2::read_html(output$validation_details),"//script")),0L)
+    })
+  },start_validation_worker=function(repo,id)execute_validation_run(repo$root,id,"user-shiny-worker"),.package="ecodata")
+})
+
+test_that("saved display IDs can be cleared and stale saved positions are not revived",{
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n1,a\n2,a\n'))
+  r<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
+  d<-list(comparison_id="chosen",name="Chosen",mode="selected",columns=1L,blank_policy="literal",display_id_columns=0L)
+  cfg<-save_user_duplicate_declarations(repo,r,list(list(table_id=r$preparation$tables[[1]]$table_id,comparisons=list(d))),"tester")
+  request<-prepare_date_information(repo,f$v$version_id,cfg$config_id,families="duplicate_check")
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(resource=f$v$resource_ids[1],config=cfg$config_id)
+    session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    p<-scientific_information$prefix("chosen")
+    do.call(session$setInputs,stats::setNames(list("0"),paste0(p,"ids")))
+    do.call(session$setInputs,stats::setNames(list(NULL),paste0(p,"ids")))
+    expect_length(state$user_duplicate_collect()$tables[[1]]$comparisons[[1]]$display_id_columns,0L)
+  })
+  metadata<-cfg$metadata;metadata$user_duplicate_comparisons$tables[[1]]$reading_hash<-"previous-parser"
+  cfg2<-save_configuration(repo,f$v$version_id,parsers=cfg$parsers,metadata=metadata,expected_revision=cfg$revision,actor_id="tester")
+  request<-prepare_date_information(repo,f$v$version_id,cfg2$config_id,families="duplicate_check")
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(resource=f$v$resource_ids[1],config=cfg2$config_id)
+    session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    expect_equal(state$user_duplicate_collect()$tables[[1]]$comparisons[[1]]$mode,"entire")
+    expect_match(output$user_duplicate_fields$html,"reading settings changed",fixed=TRUE)
+  })
+})
+
+test_that("a simultaneous bulk clear and Run cannot submit stale columns",{
+  repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n1,a\n2,a\n'))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
+  testthat::with_mocked_bindings({
+    shiny::testServer(workspace_server,args=list(repo=repo),{
+      session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
+      session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
+      date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      p<-scientific_information$prefix("entire")
+      do.call(session$setInputs,stats::setNames(list("selected","1"),paste0(p,c("mode","columns"))))
+      click<-list(token=current_context()$token,request_id=date_information$local$request_id)
+      vals<-list(date_run=click);vals[[paste0(p,"clear")]]<-1
+      do.call(session$setInputs,vals)
+      expect_equal(nrow(list_validation_runs(repo)),0L)
+      expect_equal(nrow(list_configurations(repo,f$v$version_id)),1L)
+    })
+  },start_validation_worker=function(...)NULL,.package="ecodata")
+})
+
+test_that("switching archive tables retains the comparisons already edited",{
+  repo<-new_test_repo();f<-full_fixture(repo,full_archive(core='id,occurrenceID\n1,a\n2,b\n',extension='coreid,value\n1,3\n2,3\n'))
+  request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
+  shiny::testServer(workspace_server,args=list(repo=repo),{
+    session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
+    session$setInputs(form_context=current_context()$token,validation_families="duplicate_check")
+    date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+    ts<-request$preparation$tables
+    session$setInputs(ud_table=ts[[1]]$table_id);panel<-output$scientific_duplicate_panel$html
+    for(i in 1:2){session$setInputs(ud_table=ts[[i]]$table_id);p<-scientific_information$prefix("entire")
+      do.call(session$setInputs,stats::setNames(list(paste("Check",i),"selected","1"),paste0(p,c("name","mode","columns"))))}
+    expect_identical(output$scientific_duplicate_panel$html,panel)
+    draft<-state$user_duplicate_collect()
+    expect_length(draft$tables,2L)
+    expect_setequal(vapply(draft$tables,function(t)t$comparisons[[1]]$name,character(1)),c("Check 1","Check 2"))
+  })
+})

@@ -1,5 +1,39 @@
 # Scientific-field duplicate candidates
 
+The current workspace uses [user-defined duplicate comparisons](user-defined-duplicates.md).
+This document describes historical scientific comparisons and the compatible
+programmatic interface; saved results retain these definitions.
+
+## Sample context and automatic content
+
+For new wide-abundance settings, **Sample context + all remaining content** is
+the default comparison approach. Confirm the sample-defining date, location,
+coordinates, replica, unit and other available distinctions, then confirm only
+administrative row IDs for exclusion. Different selected replicas remain distinct.
+Sample identifiers that distinguish real observations belong in context, not IDs.
+
+The preview shows three complete lists: sample context, excluded administrative
+IDs and remaining content. Every non-ID source column is accounted for once.
+No taxon selection is required: remaining content includes all abundances, notes
+and unassigned metadata. Context uses the selected spatial fallback policy and
+is not compared a second time as content. The Venezia mapping gives seven source
+context columns, one excluded _id, and 228 remaining columns (227 taxa plus the
+unused STAZIONE field).
+
+Same context and identical recorded content produce a duplicate candidate.
+Differing content is a possible conflict only when the selected context was
+explicitly confirmed to identify one sample. Missing essential context or wholly
+missing content is insufficient. Partly missing content is compared literally
+and disclosed: blanks stay distinct from zero, and equal blanks do not establish
+equal underlying measurements. Missing/value differences are reported as
+incomplete-content differences, not assumed numeric disagreements.
+
+Existing manual configurations remain **Custom scientific fields (advanced)**,
+with their original missing-value rules and range controls. They are never
+silently converted. Changing the approach or context requires reconfirmation;
+hidden manual selectors cannot alter automatic comparison or block its Run.
+Original values, old saved results and historical rule snapshots stay unchanged.
+
 After saving a preview, select Next to open Validation. Select
 **Duplicate check** under Checks to run to prepare its fields. Date-format
 inference is not requested by duplicate comparisons. Choose a table
@@ -127,3 +161,47 @@ because source IDs differ. No sources are deleted, merged or modified.
 
 Cross-table/cross-dataset matching, fuzzy matching, normalisation, unit conversion,
 preferred-record selection and review-decision actions remain later work.
+# Wide-format abundance
+
+Under **Duplicate check**, choose **Abundance**, then **Wide: taxa in columns**.
+Select all taxon abundance columns; their source headers identify taxa. No
+scientific-name column is required. Confirm the date, locality/station, replica,
+unit and any other fields that distinguish samples. Select replica fields, or
+explicitly declare that the table has no replica information. Different selected
+replicas always remain distinct, even when every abundance is identical. Missing
+replica information is disclosed in saved results rather than inferred.
+
+Select unit columns or enter one constant unit. Raw counts and aggregate density
+remain separate. Optional coordinates may be latitude/longitude or projected X/Y,
+with a reference column or constant CRS declaration. Projected values are compared
+as exact text, without conversion. Missing coordinate pairs use locality alone
+and are marked less precise; unspecified references are flagged separately.
+
+A match requires the same confirmed sample identity and every selected taxon
+value. Differing values are possible conflicts only when sample identity was
+explicitly confirmed. Missing essential identity or any selected abundance is
+insufficient; zero is a value, not missing information. No numeric, date, unit or
+taxonomic normalization occurs. Blank or repeated selected taxon headers require
+disambiguation; the app never silently merges taxon columns.
+
+Saved results retain original rows, IDs, replica/unit context and all selected
+taxon values. Compact conflict displays prioritize differing taxa. All selected
+taxa participate even when the display shows only a subset. Nothing is pivoted,
+aggregated, corrected or deleted from the source. Earlier long-format settings
+and saved rule versions retain their original meaning.
+
+### Select taxon columns in bulk
+
+In Wide abundance, choose the **First taxon column** and **Last taxon column**,
+then **Apply range**. The range includes both endpoints and replaces the current
+taxon selection. Assigned ID, date/time, location, replica, unit/type, context
+and active coordinate fields are excluded. Review the selected count and expand
+the selected/included/excluded lists before confirming the settings. Unassigned
+columns are not automatically recognized as taxa; choose the appropriate block.
+
+For the Venezia table, Abra alba through Venerupis aurea selects all 227 taxa.
+You can still add or remove individual columns afterward. **Clear selection**
+empties only the taxon selection and retains the other field mappings. Apply and
+Clear invalidate the previous confirmation and never save configuration or run
+validation themselves. Wait for the selection update, review it, then confirm
+the settings before Run validation. Reversed or missing endpoints are rejected.

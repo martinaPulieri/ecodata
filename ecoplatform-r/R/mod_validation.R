@@ -78,6 +78,7 @@ workspace_validation <- function(input,output,session,repo,current_context,state
       if(existing!=input$validation_run$request_id)stop("A validation run for this version is already queued or running")
     }
     families<-validation_selected_families(input$validation_families)
+    if(!is.null(user_duplicate_settings(ctx$config)))families<-setdiff(families,"scientific_duplicates")
     op<-submit_validation_run(repo,ctx$version_id,ctx$config$config_id,workspace_actor(input),
       input$validation_run$request_id,ctx$workspace_revision,families=families,
       reference_root=if(is.null(input$validation_reference_root))NULL else input$validation_reference_root)
@@ -172,6 +173,6 @@ validation_status_label<-function(x) {
   result<-unname(labels[x]); result[is.na(result)]<-x[is.na(result)];result
 }
 validation_family_label<-function(x) {
-  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",structure="Text structure",duplicates="Duplicate check: exact rows and copied content",scientific_duplicates="Duplicate check: scientific candidates",run="Run")
+  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",structure="Text structure",duplicates="Duplicate check",scientific_duplicates="Duplicate check: scientific candidates (legacy)",run="Run")
   result<-unname(labels[x]);result[is.na(result)]<-x[is.na(result)];result
 }

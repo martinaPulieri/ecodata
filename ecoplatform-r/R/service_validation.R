@@ -41,7 +41,8 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
     if("geography"%in%families)frozen$geographic_reference<-request$geographic_reference
     if("dates"%in%families)frozen$calendar_rules<-freeze_calendar_rules()
     if("structure"%in%families)frozen$structure_rules<-freeze_structure_rules()
-    if("duplicates"%in%families)frozen$duplicate_rules<-freeze_duplicate_rules()
+    if("duplicates"%in%families)frozen$duplicate_rules<-if(is.null(user_duplicate_settings(cfg)))freeze_duplicate_rules() else
+      catalogue_snapshot(read_validation_catalogue("user-duplicates-1.0","user-duplicates-1.0"))
     if("scientific_duplicates"%in%families)frozen$scientific_duplicate_rules<-freeze_scientific_duplicate_rules()
     DBI::dbExecute(repo$con,"INSERT INTO validation_requests VALUES (?,?,?,?,?)",
       params=list(op$operation_id,json_text(request),fingerprint,json_text(frozen),hash_text(json_text(frozen))))

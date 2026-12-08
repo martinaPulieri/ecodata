@@ -5,7 +5,7 @@ test_that("scientific Run requires confirmation and saves only selected comparis
   expect_true(exists("scientific_duplicate_input_prefix",mode="function"))
   if(!exists("scientific_duplicate_input_prefix",mode="function"))return()
   testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo),{
+    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token)
       date_information$local$request <- request;date_information$local$status <- "ready";session$flushReact()
@@ -50,7 +50,7 @@ test_that("unselected scientific drafts do not alter exact-row runs", {
   repo <- new_test_repo();f <- full_fixture(repo,write_fixture('value\na\na\n'))
   request <- prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo),{
+    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token)
       date_information$local$request <- request;date_information$local$status <- "ready";session$flushReact()
@@ -68,7 +68,7 @@ test_that("unselected scientific drafts do not alter exact-row runs", {
 test_that("editing scientific fields invalidates checkbox approval before any writes", {
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('taxon,date,place,replicate,value\nQ,2020,A,1,5\nQ,2020,A,2,5\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
-  shiny::testServer(workspace_server,args=list(repo=repo),{
+  shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
     session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
     session$setInputs(form_context=current_context()$token)
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
@@ -98,7 +98,7 @@ test_that("wide missing-field previews are bounded while full saved evidence rem
   execute_validation_run(repo$root,op$operation_id,"scientific-wide-missing-worker")
   record<-query_validation_details(repo,op$operation_id,"scientific_duplicates")$records[[1]]
   expect_length(record$missing_columns,25L)
-  shiny::testServer(workspace_server,args=list(repo=repo),{
+  shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
     session$setInputs(resource=f$v$resource_ids[1],config=cfg$config_id,validation_result=op$operation_id,
       validation_detail="scientific_duplicates",validation_filter="insufficient",validation_page=1,validation_page_size="25")
     html<-output$validation_details

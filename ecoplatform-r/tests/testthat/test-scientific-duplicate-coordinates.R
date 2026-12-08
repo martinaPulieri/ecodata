@@ -71,7 +71,7 @@ test_that("coordinate fields and fallback precision survive saved runs, queries 
   if(!exists("cfg"))return()
   op<-submit_validation_run(repo,f$v$version_id,cfg$config_id,"tester","coordinate-candidates",0L,families=c("duplicates","scientific_duplicates"))
   execute_validation_run(repo$root,op$operation_id,"coordinate-worker")
-  expect_equal(get_validation_run(repo,op$operation_id)$frozen$scientific_duplicate_rules$version,"scientific-duplicates-1.3")
+  expect_equal(get_validation_run(repo,op$operation_id)$frozen$scientific_duplicate_rules$version,"scientific-duplicates-1.5")
   s<-get_validation_summary(repo,op$operation_id)$scientific_duplicate_counts
   expect_equal(s$coordinate_matching_groups,1L);expect_equal(s$locality_only_matching_groups,2L)
   expect_equal(s$affected_rows,4L)
@@ -108,7 +108,7 @@ test_that("Shiny collects coordinates, displays precision and invalidates coordi
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,date,place,lat,lon,datum,value\na,2020,A,1,2,D,5\nb,2020,A,1,2,D,5\nc,2020,A,,,D,5\nd,2020,A,9,8,D,5\n'))
   req<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo),{
+    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token)
       date_information$local$request<-req;date_information$local$status<-"ready";session$flushReact()

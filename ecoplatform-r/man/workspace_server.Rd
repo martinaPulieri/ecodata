@@ -4,12 +4,13 @@
 \alias{workspace_server}
 \title{Connect the input workspace to its repository}
 \usage{
-workspace_server(id, repo)
+workspace_server(id, repo, duplicate_settings = workspace_user_duplicates)
 }
 \arguments{
 \item{id}{Shiny module namespace.}
 
 \item{repo}{Open, session-owned repository handle.}
+\item{duplicate_settings}{Duplicate settings module; defaults to the user-defined comparison editor. The legacy module can be supplied for compatible tooling.}
 }
 \value{
 List of reactive context/inspection accessors for app composition.

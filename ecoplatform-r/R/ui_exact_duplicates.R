@@ -6,6 +6,10 @@ duplicate_rows_display <- function(record) {
 }
 
 duplicate_original_display <- function(record) {
+  if(identical(record$contract_version,"user-duplicate-group-1.0")){
+    record$comparison<-list(columns=list(selected=unique(c(unlist(record$comparison$display_id_columns),unlist(record$comparison$columns)))))
+    return(scientific_duplicate_original_display(record))
+  }
   if(identical(record$classification,"copied_content")){
     ids<-unlist(record$record_id_columns,use.names=FALSE)
     record$comparison<-list(columns=list(content=as.list(c(ids,setdiff(seq_along(record$headers)-1L,ids)))))
@@ -18,6 +22,7 @@ duplicate_original_display <- function(record) {
 }
 
 duplicate_summary_ui <- function(summary) {
+  if(!is.null(user_duplicate_settings(summary$run$frozen$configuration)))return(user_duplicate_summary_ui(summary))
   counts<-summary$duplicate_counts
   labels<-c(evaluated_rows="Rows assessed",repeated_groups="Repeated-row groups",affected_rows="Affected rows",
     additional_copies="Additional copies beyond one per group",saved_groups="Groups saved",saved_members="Group members saved",
@@ -37,6 +42,8 @@ duplicate_summary_ui <- function(summary) {
 
 
 duplicate_outcome_label <- function(record) {
+  if(identical(record$classification,"user_match"))return("Matching selected values")
+  if(identical(record$classification,"user_missing"))return("Missing comparison data")
   if(identical(record$rule_id,"DUP-01"))return("Exact repeated rows")
   if(identical(record$classification,"copied_content"))return("Copied content with different IDs")
   scientific_duplicate_label(record$classification)

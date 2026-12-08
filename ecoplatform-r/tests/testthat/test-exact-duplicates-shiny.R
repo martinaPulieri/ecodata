@@ -3,7 +3,7 @@ test_that("guided duplicate-only runs ignore date drafts and safely show saved g
   f <- full_fixture(repo,write_fixture('id,note\n01,"<script>"\n01,"<script>"\n'))
   request <- prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
-    shiny::testServer(workspace_server,args=list(repo=repo),{
+    shiny::testServer(workspace_server,args=list(repo=repo,duplicate_settings=workspace_scientific_duplicates),{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token)
       date_information$local$request <- request;date_information$local$status <- "ready";session$flushReact()

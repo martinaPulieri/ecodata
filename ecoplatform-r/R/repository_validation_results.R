@@ -177,7 +177,7 @@ query_validation_details <- function(repo, operation_id, kind, page=1L, page_siz
     scalar_text(status,"status")
     if(kind=="checks")stop("Checks do not support a row-status filter")
     if(kind=="duplicate_check") {
-      contract_enum(status,c("exact","copied_content","matching","conflicting","insufficient"),"duplicate classification")
+      contract_enum(status,c("exact","copied_content","matching","conflicting","insufficient","user_match","user_missing"),"duplicate classification")
       where<-paste(where,"AND COALESCE(json_extract(record_json,'$.classification'),CASE WHEN rule_id='DUP-01' THEN 'exact' END)=?")
     } else if(kind=="scientific_duplicates") {
       contract_enum(status,c("matching","conflicting","insufficient"),"scientific duplicate classification")
@@ -266,7 +266,8 @@ get_validation_summary <- function(repo, operation_id) {
     if(nrow(saved))for(column in names(saved))if(!is.na(saved[[column]][[1]]))
       geography_rule_names<-c(geography_rule_names,decode_json(saved[[column]][[1]]))
   }
-  list(run=run,mappings=mappings,date_counts=date_counts,calendar_counts=calendar_counts,calendar_rules=calendar_rules,linkage_counts=linkage_counts,geography_counts=geography_counts,
+  unique_user_rows<-sum(vapply(mappings,function(m)if(is.null(m$user_unique_rows))0 else m$user_unique_rows,numeric(1)))
+  list(run=run,mappings=mappings,user_duplicate_unique_rows=unique_user_rows,date_counts=date_counts,calendar_counts=calendar_counts,calendar_rules=calendar_rules,linkage_counts=linkage_counts,geography_counts=geography_counts,
     geography_rule_names=geography_rule_names,structure_counts=structure_counts,duplicate_counts=duplicate_counts,
     copied_counts=copied_counts,scientific_duplicate_counts=scientific_duplicate_counts,findings=findings)
 }

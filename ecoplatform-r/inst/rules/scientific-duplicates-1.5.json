@@ -1,0 +1,35 @@
+{
+  "catalogue_version": "scientific-duplicates-1.5",
+  "engine_version": "scientific-duplicates-1.5",
+  "scope": "within each table; confirmed fields; exact decoded text",
+  "automatic_sample_content_policy": "Confirmed context identifies candidate samples; all remaining source columns except confirmed administrative IDs are compared literally. Context fields are not rechecked as content. Different selected replicas stay distinct. Missing essential context or all-missing content is insufficient; partial missing content is disclosed and compared literally without zero imputation. Missing coordinates permit explicit locality-only fallback. Custom scientific missing-value policy remains unchanged.",
+  "wide_abundance_policy": "Taxa are selected source headers. Compare whole abundance vectors within confirmed sample identity, including replica and unit. Different replicas always remain distinct. Projected X/Y compare as exact text without transformation. Missing essential identity or any selected abundance is insufficient. No zero imputation, aggregation or taxonomic normalization.",
+  "optional_context_components": [
+    "time",
+    "latitude",
+    "longitude",
+    "datum"
+  ],
+  "time_policy": "separate time fields or split time components; exact text; no time-format or timezone conversion; combined timestamps selected once under date",
+  "missing_policy": "Blank or declared missing essential fields are insufficient; missing latitude/longitude permits locality fallback; missing selected datum preserves pair constraints with uncertain-reference precision.",
+  "output_budget_unit": "member rows; whole groups only",
+  "rules": {
+    "DUP-02": {
+      "version": "1.5",
+      "severity": "warning",
+      "name": "Matching scientific information"
+    },
+    "DUP-03": {
+      "version": "1.5",
+      "severity": "warning",
+      "name": "Conflicting values in the same observation context"
+    },
+    "DUP-04": {
+      "version": "1.5",
+      "severity": "information",
+      "name": "Insufficient selected information"
+    }
+  },
+  "conflict_policy": "Differing measurements require explicit confirmation of an observation unit in context fields.",
+  "coordinate_policy": "Locality and complete latitude/longitude pairs must agree. Known selected datums must also agree; missing selected datum retains pair constraints with uncertain-reference precision. Missing latitude or longitude falls back to locality with less-precise findings. Different known coordinate tuples stay separate; fallback groups can overlap. Exact text; no CRS or numeric conversion. Candidate memberships bounded to one million per grouping pass."
+}

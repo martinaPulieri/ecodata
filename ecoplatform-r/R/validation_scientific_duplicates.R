@@ -1,5 +1,5 @@
 # RF11 candidates only: exact configured context/value comparisons, never repair.
-scientific_duplicate_rules <- function() read_validation_catalogue("scientific-duplicates-1.3",c("scientific-duplicates-1.0","scientific-duplicates-1.1","scientific-duplicates-1.2","scientific-duplicates-1.3"))
+scientific_duplicate_rules <- function() read_validation_catalogue("scientific-duplicates-1.5",c("scientific-duplicates-1.0","scientific-duplicates-1.1","scientific-duplicates-1.2","scientific-duplicates-1.3","scientific-duplicates-1.4","scientific-duplicates-1.5"))
 freeze_scientific_duplicate_rules <- function() catalogue_snapshot(scientific_duplicate_rules())
 
 empty_scientific_duplicate_summary <- function() list(assessed_rows=0L,comparison_ready_rows=0L,

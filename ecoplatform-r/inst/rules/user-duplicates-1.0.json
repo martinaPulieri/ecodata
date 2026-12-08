@@ -1,0 +1,12 @@
+{
+  "catalogue_version":"user-duplicates-1.0",
+  "engine_version":"user-duplicates-1.0",
+  "scope":"independent operator-selected comparisons within each table",
+  "comparison":"literal decoded values in every selected column; entire row includes IDs",
+  "missing_policy":"literal blanks with disclosure or skip any blank; all-blank selected keys separately missing; literal NA is a value",
+  "output_budget_unit":"member rows; whole findings only",
+  "rules":{
+    "DUP-06":{"version":"1.0","severity":"warning","name":"Matching user-selected values"},
+    "DUP-07":{"version":"1.0","severity":"information","name":"Missing comparison data"}
+  }
+}

@@ -41,6 +41,7 @@ bind_duplicate_group <- function(table,data,rows,index,snapshot) {
 }
 
 run_duplicate_family <- function(repo,frozen,limits,cancelled,progress=function(message)NULL) {
+  if(!is.null(user_duplicate_settings(frozen$configuration)))return(run_user_duplicate_family(repo,frozen,limits,cancelled,progress))
   snapshot<-frozen$duplicate_rules
   if(is.null(snapshot)||!snapshot$version%in%c("exact-duplicates-1.0","exact-duplicates-1.1")||
      !identical(hash_text(json_text(snapshot$snapshot)),snapshot$sha256))stop("Frozen duplicate rules integrity mismatch")
@@ -111,6 +112,16 @@ run_duplicate_family <- function(repo,frozen,limits,cancelled,progress=function(
 }
 
 invalidate_duplicate_sources <- function(result,bad) {
+  if(identical(result$contract_version,"user-duplicates-family-1.0")){
+    for(i in seq_along(result$mappings))if(result$mappings[[i]]$resource_id%in%bad){
+      m<-result$mappings[[i]];m$status<-"unreadable";m$population_count<-NULL;m$evaluated_rows<-0L;m$unclassified_rows<-NULL
+      m$findings<-list();m$rows<-list();m$summary<-empty_duplicate_summary();m$user_unique_rows<-0L
+      m$reason<-"Source integrity changed before result commit; user comparison findings discarded"
+      m$checks<-lapply(m$checks,function(c){c$applicability<-"prerequisites_missing";c$execution_state<-"not_started";c$population_count<-NULL;c$evaluated_count<-0L;c$coverage<-"unknown";c$reason<-m$reason;c})
+      result$mappings[[i]]<-m;result$status<-"completed_with_limitations"
+    }
+    return(result)
+  }
   for(i in seq_along(result$mappings))if(result$mappings[[i]]$resource_id%in%bad){
     m<-result$mappings[[i]];m$status<-"unreadable";m$population_count<-NULL;m$evaluated_rows<-0L;m$unclassified_rows<-NULL
     m$findings<-list();m$rows<-list();m$summary<-empty_duplicate_summary();m$copied_summary<-empty_copied_summary()
