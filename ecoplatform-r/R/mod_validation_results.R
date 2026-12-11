@@ -13,13 +13,67 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     run<-selected();current<-shiny::isolate(input$validation_detail)
     families<-unlist(run$request$families)
     if(any(c("duplicates","scientific_duplicates")%in%families))families<-c("duplicate_check",families)
-    if(is.null(current)||!current%in%c(families,"findings","checks")) {
-      available<-c("duplicate_check","scientific_duplicates","duplicates","structure","dates","linkage","geography")
-      first<-available[available%in%families][1]
-      if(length(first)&&!is.na(first))shiny::updateSelectInput(session,"validation_detail",selected=first)
+    if(is.null(current)||!current%in%c("all_issues",families,if("dates"%in%families)"calendar","findings","checks")) {
+      shiny::updateSelectInput(session,"validation_detail",selected="all_issues")
     }
   })
   summary<-shiny::reactive({run<-selected();local$active_run;get_validation_summary(repo,run$operation_id)})
+  finding_counts<-shiny::reactive({
+    run<-selected();local$active_run
+    DBI::dbGetQuery(repo$con,"SELECT family,severity,count(*) AS count FROM validation_findings WHERE operation_id=? GROUP BY family,severity",params=list(run$operation_id))
+  })
+  output$results_overview<-shiny::renderUI({
+    s<-summary();counts<-finding_counts()
+    shiny::tagList(
+      shiny::p(class="results-run-meta",paste(validation_status_label(s$run$status),"· Saved revision",s$run$frozen$configuration$revision,"· Operator:",s$run$request$actor_id)),
+      shiny::div(class="results-overview",
+        shiny::span(paste(length(setdiff(unname(results_navigation_choices(s$run)),c("all_issues","findings","checks","duplicates","scientific_duplicates"))),"check views")),
+        shiny::span(class="results-error",paste(sum(counts$count[counts$severity%in%c("critical","error")]),"errors / critical findings")),
+        shiny::span(class="results-warning",paste(sum(counts$count[counts$severity=="warning"]),"warnings")),
+        shiny::span(paste(sum(counts$count[counts$severity=="information"]),"information findings"))),
+      shiny::p(class="results-count-note","Counts are saved findings, not unique rows. Check coverage for incomplete or unevaluated populations."),
+      if(any(s$run$progress$status=="failed"))shiny::div(class="alert alert-warning",paste(unique(s$run$progress$message[s$run$progress$status=="failed"]),collapse="; ")))
+  })
+  output$results_navigator<-shiny::renderUI({
+    s<-summary();model<-results_navigation_model(s,finding_counts())
+    choice<-input$validation_detail
+    if(is.null(choice)||!choice%in%vapply(model,`[[`,character(1),"kind"))choice<-model[[1]]$kind
+    results_navigator_ui(model,choice,session$ns)
+  })
+  output$results_selected_heading<-shiny::renderUI({
+    s<-summary();choices<-results_navigation_choices(s$run);kind<-input$validation_detail
+    if(is.null(kind)||!kind%in%choices)kind<-unname(choices[[1]])
+    item<-Filter(function(x)x$kind==kind,results_navigation_model(s,finding_counts()))[[1]]
+    shiny::div(class="results-selected-heading",shiny::h3(if(kind=="all_issues")"All errors and warnings" else item$label),shiny::p(class="muted",item$status))
+  })
+  output$results_selected_summary<-shiny::renderUI(results_selected_summary(summary(),input$validation_detail))
+  issues<-shiny::reactive({
+    run<-selected();local$active_run
+    kind<-input$validation_detail
+    if(is.null(kind)||!kind%in%unname(results_navigation_choices(run)))kind<-"all_issues"
+    page<-suppressWarnings(as.integer(input$results_issue_page))
+    if(length(page)!=1L||is.na(page)||page<1L)page<-1L
+    size<-suppressWarnings(as.integer(input$results_issue_page_size))
+    if(length(size)!=1L||is.na(size)||!size%in%c(5L,10L,25L,50L,100L))size<-25L
+    query_results_issues(repo,run$operation_id,kind,page,size)
+  })
+  shiny::observeEvent(list(input$validation_detail,input$validation_result,input$results_issue_page_size),{
+    shiny::updateNumericInput(session,"results_issue_page",value=1)
+  },ignoreInit=TRUE)
+  output$results_error_table<-shiny::renderUI({
+    results_issue_table(issues()$records,selected(),summary())
+  })
+  output$results_issue_page_info<-shiny::renderUI({
+    d<-issues();last<-max(1L,ceiling(d$total/d$page_size))
+    start<-if(d$total) (d$page-1L)*d$page_size+1L else 0L
+    end<-min(d$page*d$page_size,d$total)
+    shiny::p(class="results-count-note",paste0("Showing ",start,"–",end," of ",d$total," saved issues · Page ",d$page," of ",last))
+  })
+  shiny::observe({
+    d<-issues();requested<-input$results_issue_page
+    if(!is.null(requested)&&!identical(as.integer(requested),as.integer(d$page)))
+      shiny::updateNumericInput(session,"results_issue_page",value=d$page)
+  })
   output$validation_summary<-shiny::renderUI({
     s<-summary();run<-s$run
     has_result<-nrow(DBI::dbGetQuery(repo$con,"SELECT operation_id FROM validation_results WHERE operation_id=?",params=list(run$operation_id)))>0L
@@ -39,6 +93,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
           if("linkage"%in%unlist(run$request$families))validation_counts_table("Linkage outcomes",s$linkage_counts)),
         if(length(s$geography_counts))validation_geography_counts(s$geography_counts,s$geography_rule_names),
         if("structure"%in%unlist(run$request$families))structure_summary_ui(s,run),
+        if("categories"%in%unlist(run$request$families))category_summary_ui(s),
         if("duplicates"%in%unlist(run$request$families))duplicate_summary_ui(s),
         if("scientific_duplicates"%in%unlist(run$request$families))scientific_duplicate_summary_ui(s),
         if(nrow(s$findings))shiny::p(paste("Saved findings:",paste(paste(s$findings$severity,s$findings$count),collapse="; "))),
@@ -46,8 +101,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         shiny::tags$table(class="table table-striped validation-coverage",
           shiny::tags$thead(shiny::tags$tr(lapply(c("Check","Mapping","State","Population","Evaluated","Unassessed / unclassified units","Explanation"),shiny::tags$th))),
           shiny::tags$tbody(lapply(s$mappings,function(m){
-            population<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates"))m$population_count else m$extension_population
-            evaluated<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates"))m$evaluated_rows else m$evaluated_measurements
+            population<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates","units","categories"))m$population_count else m$extension_population
+            evaluated<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates","units","categories"))m$evaluated_rows else m$evaluated_measurements
             label<-if(m$family=="geography")paste(m$group_id,validation_geography_table_label(run,m$table_id),sep=" — ") else
               if(m$family%in%c("structure","duplicates","scientific_duplicates"))validation_geography_table_label(run,m$table_id) else
               if(is.null(m$mapping_id))"Unresolved mapping" else m$mapping_id
@@ -61,6 +116,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
   })
   shiny::observeEvent(input$validation_detail,{
     choices<-switch(input$validation_detail,
+      categories=c("All category values"="","Exact allowed values"="allowed","Possible case variants"="case_variant","Possible whitespace variants"="whitespace_variant","Possible case and whitespace variants"="case_whitespace_variant","Unlisted values"="unlisted","Empty values"="blank","Whitespace-only values"="whitespace_only","Membership not assessed"="not_assessed"),
+      units=c("All unit findings"="","Not found in QUDT"="not_found","Ambiguous match"="ambiguous","Deprecated entry"="deprecated","Missing unit"="missing","Not assessed"="not_assessed"),
       dates=c("All statuses"="",Recognised="recognised",Ambiguous="ambiguous",Unrecognised="unrecognised",Missing="missing",Incomplete="incomplete","Not evaluated"="not_evaluated"),
       linkage=c("All outcomes"="",Linked="linked",Ambiguous="ambiguous","Missing reference"="missing_reference","Unresolved reference"="unresolved_reference","Not evaluated"="not_evaluated"),
       geography=c("All outcomes"="",Pass="pass",Finding="finding",Uncertain="uncertain","Not evaluated"="not_evaluated","Not applicable"="not_applicable"),
@@ -78,13 +135,16 @@ workspace_validation_results<-function(input,output,session,repo,current_context
   details<-shiny::reactive({
     run<-selected();local$active_run
     kind<-input$validation_detail
-    if(is.null(kind)||!kind%in%c("dates","linkage","geography","structure","duplicates","scientific_duplicates","duplicate_check","findings","checks"))kind<-"dates"
+    if(identical(kind,"all_issues"))kind<-"findings"
+    if(is.null(kind)||!kind%in%c("dates","calendar","linkage","geography","structure","duplicates","scientific_duplicates","duplicate_check","units","categories","findings","checks"))kind<-"dates"
     page<-suppressWarnings(as.integer(input$validation_page));if(length(page)!=1L||is.na(page)||page<1L)page<-1L
     size<-suppressWarnings(as.integer(input$validation_page_size));if(length(size)!=1L||is.na(size)||!size%in%c(1L,25L,50L,100L))size<-25L
     filter<-input$validation_filter
     # Changing detail kind can leave a stale browser filter until its update
     # arrives. Ignore incompatible filters rather than silently hiding rows.
     allowed<-switch(kind,dates=c("recognised","ambiguous","unrecognised","missing","incomplete","not_evaluated"),
+      categories=category_classes(),
+      units=c("not_found","ambiguous","deprecated","missing","not_assessed"),
       linkage=c("linked","ambiguous","missing_reference","unresolved_reference","not_evaluated"),
       geography=c("pass","finding","uncertain","not_evaluated","not_applicable"),
       structure=c("warning","information"),
@@ -98,12 +158,18 @@ workspace_validation_results<-function(input,output,session,repo,current_context
   output$validation_page_info<-shiny::renderUI({
     d<-details();shiny::p(paste(d$total,"saved records matching this view. Page",d$page,"of",max(1,ceiling(d$total/d$page_size)),"\u2014",d$page_size,"rows per page."))
   })
-  output$validation_details<-shiny::renderTable({
+  record_rows<-shiny::reactive({
     d<-details();kind<-input$validation_detail
+    if(identical(kind,"all_issues"))kind<-"findings"
+    if(identical(kind,"calendar"))return(data.frame(Information="See the saved calendar validity view."))
     if(!length(d$records))return(data.frame(Information="No saved records on this page. See coverage for unevaluated or unclassified populations."))
     rows<-lapply(d$records,function(r){
-      binding<-list(Table=if(is.null(r$table_id))"" else validation_geography_table_label(selected(),r$table_id),
+      table_ids<-r[["table_id"]]
+      if(is.null(table_ids))table_ids<-unlist(r[["table_ids"]])
+      binding<-list(Table=if(!length(table_ids))"" else paste(vapply(table_ids,function(id)validation_geography_table_label(selected(),id),character(1)),collapse="; "),
         Group=if(is.null(r$group_id))"" else r$group_id,Mapping=if(is.null(r$mapping_id))"" else r$mapping_id)
+      if(kind=="units")return(unit_finding_record(r,binding$Table))
+      if(kind=="categories")return(category_inventory_record(r,binding$Table))
       if(kind%in%c("duplicate_check","duplicates")&&identical(r$contract_version,"user-duplicate-group-1.0"))return(data.frame(
         Table=binding$Table,Comparison=r$comparison$name,Outcome=duplicate_outcome_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
         "Compared columns"=duplicate_column_display(r,r$comparison$columns),
@@ -152,7 +218,9 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         "Missing components"=paste(unlist(r$missing_components),collapse="; "),check.names=FALSE)
     })
     do.call(rbind,rows)
-  },striped=TRUE,rownames=FALSE,spacing="s")
+  })
+  output$validation_details<-shiny::renderTable(record_rows(),striped=TRUE,rownames=FALSE,spacing="s")
+  output$results_records<-shiny::renderUI(results_record_cards(record_rows()))
   output$validation_context<-shiny::renderText({
     run<-selected()
     paste("Source version:",run$frozen$version_id,"\nConfiguration:",run$frozen$config_id,
@@ -172,7 +240,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         "\nReference folder:",if(is.null(run$frozen$geographic_reference$root))"Not supplied" else run$frozen$geographic_reference$root) else "",
       "\nSource files:",paste(vapply(run$frozen$resources,function(r)paste(r$original_name,r$sha256),character(1)),collapse="\n"))
   })
-  list(details=details,summary=summary)
+  list(details=details,summary=summary,issues=issues)
 }
 
 geographic_display <- function(x) gsub("_"," ",x,fixed=TRUE)
@@ -208,6 +276,7 @@ validation_geography_counts <- function(counts,names_by_rule=list()) {
 
 validation_counts_table<-function(title,counts) {
   labels<-c(recognised="Recognised",ambiguous="Ambiguous",unrecognised="Unrecognised",missing="Missing",incomplete="Incomplete",not_evaluated="Not evaluated",
+    listed="QUDT-listed",not_found="Not found in QUDT",deprecated="Deprecated QUDT entry",not_assessed="Not assessed",dimensionless="Explicitly dimensionless",custom="Custom declaration (annotation subset)",
     linked="Uniquely linked",missing_reference="Missing reference",unresolved_reference="Unresolved reference")
   shiny::div(shiny::h3(title),shiny::tags$table(class="table table-sm",
     shiny::tags$tbody(lapply(names(counts),function(label)shiny::tags$tr(shiny::tags$th(labels[[label]]),shiny::tags$td(counts[[label]]))))))

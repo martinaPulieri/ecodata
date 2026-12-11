@@ -203,7 +203,7 @@ test_that("geographic confirmation keeps advanced settings when editing fields",
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="geography");date_information$poll();session$flushReact()
+      session$setInputs(validation_families="geography");session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
       session$setInputs(geo_table=t$table_id)
       prefix<-geography_information$prefix(t$table_id)
       values<-list(count=1,`1_label`="sampling",`1_latitude`="0",`1_longitude`="1",`1_country_code`="2",

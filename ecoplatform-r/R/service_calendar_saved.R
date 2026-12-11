@@ -1,7 +1,7 @@
 # Calendar saving reuses the lexical worker's exact original rows. No second read
 # or session-owned worker can race the managed run's atomic finalisation.
 freeze_calendar_rules<-function() {
-  catalogue_snapshot(read_validation_catalogue("calendar-rules-1.0","calendar-rules-1.0"))
+  catalogue_snapshot(read_validation_catalogue("calendar-rules-1.1","calendar-rules-1.1"))
 }
 
 validation_run_families<-function(run) {
@@ -17,7 +17,9 @@ finish_calendar_evaluation<-function(output) {
 }
 
 saved_calendar_evaluation<-function(dates,rules,cancelled=function()FALSE,progress=function(message)NULL) {
-  if(!contract_equal(rules,freeze_calendar_rules()))stop("Unsupported frozen calendar rules")
+  if(!rules$version%in%c("calendar-rules-1.0","calendar-rules-1.1")||
+    !contract_equal(rules,catalogue_snapshot(read_validation_catalogue(rules$version,rules$version))))
+    stop("Unsupported frozen calendar rules")
   if(is.null(dates$contract_version))return(list(status="failed",error="Date prerequisites failed; calendar assessment unavailable",rules=rules,mappings=list()))
   labels<-rules$snapshot$classifications
   mappings<-lapply(dates$mappings,function(m){
@@ -41,7 +43,13 @@ saved_calendar_evaluation<-function(dates,rules,cancelled=function()FALSE,progre
         key<-hash_text(json_text(list(r$original_values,ready)))
         if(exists(key,envir=cache,inherits=FALSE))a<-get(key,envir=cache) else {
           a<-calendar_date_from_catalogue(r$original_values,mapping$declared_pattern,
-            ready&&isTRUE(mapping$confirmed),catalogue)
+            ready&&isTRUE(mapping$confirmed),catalogue,
+            if(identical(rules$version,"calendar-rules-1.1"))mapping$century_policy else NULL)
+          if(identical(rules$version,"calendar-rules-1.0")) {
+            a$contract_version<-rules$snapshot$assessment_contract
+            a$engine_version<-rules$snapshot$engine_version;a$policy_version<-rules$snapshot$policy_version
+            a$century_policy<-NULL;a$year_resolution<-NULL
+          }
           if(!ready) {
             a$format_status<-"not_assessed";a$calendar_status<-"not_assessed";a$classification<-"not_assessed"
             a$reason<-if(pattern_disabled)"declared_pattern_disabled" else if(conflict)"conflicting_format_declarations" else "lexical_prerequisites_unavailable"
@@ -52,7 +60,7 @@ saved_calendar_evaluation<-function(dates,rules,cancelled=function()FALSE,progre
         }
         rows[[i]]<-seal_result(list(kind="calendar",contract_version="calendar-row-1.0",
           config_id=r$config_id,version_id=r$version_id,context_hash=r$context_hash,
-          rule_id="CAL-1.0",rule_catalogue_version=rules$version,rule_snapshot_hash=rules$sha256,
+          rule_id=rules$snapshot$policy_version,rule_catalogue_version=rules$version,rule_snapshot_hash=rules$sha256,
           mapping_id=r$mapping_id,table_id=r$table_id,resource_id=m$resource_id,
           row_number=r$row_number,row_locator=r$row_locator,mapping=mapping,
           original_values=r$original_values,status=a$classification,assessment=a))

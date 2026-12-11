@@ -1,5 +1,12 @@
 # Ecological platform: local Shiny workspace
 
+**Categorical columns** provides direct source-table and column menus, exact-value
+inventories, and case/surrounding-whitespace diagnostics. **Run checks** saves the
+selections and starts validation. Choose **No dictionary** or an EcoPortal
+**Controlled vocabulary**; its API key is intentionally empty for now, so controlled
+membership is explicitly unassessed until configured. Original values and saved
+history are preserved. See the [categorical-column guide](docs/user-guide/categorical-columns.md).
+
 This R package implements local input registration, immutable configuration revisions and SQLite processing history. Shiny supports uploading files, configuring lexical previews, running background linkage/date validation and inspecting saved results and history. See the [approved workspace structure](../README.md), [storage contracts](docs/architecture/step1-storage.md) and [validation guide](docs/user-guide/validation-results.md).
 
 The approved guided date flow now combines **Save and generate preview** under

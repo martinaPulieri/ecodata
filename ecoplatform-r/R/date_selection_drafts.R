@@ -37,7 +37,10 @@ collect_date_selections <- function(input,tables,format_id) {
         column<-checked(field,"date")
         pattern<-input[[format_id(i,column)]]
         if(!is.character(pattern)||length(pattern)!=1L||!pattern%in%single_ids)stop(paste("Choose a date format for every selected date column in",label))
-        declarations[[length(declarations)+1L]]<-list(table_id=t$table_id,columns=c(value=column),pattern_id=pattern)
+        declaration<-list(table_id=t$table_id,columns=c(value=column),pattern_id=pattern)
+        if(date_pattern_has_short_year(patterns[[pattern]]))
+          declaration$century_policy<-collect_century_policy(input,format_id(i,column))
+        declarations[[length(declarations)+1L]]<-declaration
       }
     }
   }

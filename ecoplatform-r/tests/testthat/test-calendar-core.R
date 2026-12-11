@@ -122,7 +122,7 @@ test_that("the checker fails closed on unsupported declarations and malformed ar
     out<-calendar_case("30/02/2020",pattern_version=version)
     expect_equal(out$calendar_status,"invalid")
     expect_equal(out$pattern_catalogue_version,version)
-    expect_equal(out$policy_version,"CAL-1.0")
+    expect_equal(out$policy_version,"CAL-1.1")
   }
 })
 

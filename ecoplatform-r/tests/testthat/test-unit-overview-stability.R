@@ -1,0 +1,20 @@
+test_that("measurement selector is mounted outside the overview that its value updates", {
+  x<-unit_fixture("a_mm,b_g\n1,2\n")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="stable-overview",workspace_revision=0L))
+  shiny::testServer(unit_overview_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(enabled=TRUE,prepare=1)
+    selector_id<-paste0(table_prefix(current_table()),"values")
+    markup<-xml2::read_html(output$overview$html)
+    expect_length(xml2::xml_find_all(markup,paste0("//select[@id='",session$ns(selector_id),"']")),0)
+    selector<-output$group_selection$html
+    expect_length(xml2::xml_find_all(xml2::read_html(selector),paste0("//select[@id='",session$ns(selector_id),"']")),1)
+    do.call(session$setInputs,stats::setNames(list(list(values="0")),paste0(selector_id,"_selection")))
+    expect_identical(output$group_selection$html,selector)
+    headers<-xml2::xml_text(xml2::xml_find_all(xml2::read_html(output$overview$html),"//table[contains(@class,'unit-overview-table')]/tbody/tr/td[1]"))
+    expect_equal(headers,"[1] a_mm")
+    p<-field_prefix(current_table(),0)
+    do.call(session$setInputs,stats::setNames(list("manual","cm","Stable editor"),paste0(p,c("kind","manual_expression","manual_reference"))))
+    expect_equal(collect()$mappings[[1]]$source$expression,"cm")
+    expect_identical(output$group_selection$html,selector)
+  })
+})

@@ -1,0 +1,12 @@
+extra<-Sys.getenv("ECODATA_R_LIBRARY")
+if(nzchar(extra)).libPaths(c(extra,.libPaths()))
+pkgload::load_all(".",quiet=TRUE)
+filter<-Sys.getenv("ECODATA_TEST_FILTER",unset="century-policy|^calendar|date-selection-ui|date-workflow|saved-date-confirmations|two-digit-years|partial-split-dates|component-saving|component-shiny")
+result<-testthat::test_dir("tests/testthat",filter=if(nzchar(filter))filter else NULL,
+  reporter="summary",stop_on_failure=FALSE)
+frame<-as.data.frame(result)
+counts<-colSums(frame[,c("passed","failed","error","warning","skipped")])
+print(counts)
+destination<-Sys.getenv("ECODATA_TEST_RESULTS")
+if(nzchar(destination))saveRDS(list(results=frame,counts=counts),destination)
+if(sum(counts[c("failed","error","warning")])>0)quit(status=1)

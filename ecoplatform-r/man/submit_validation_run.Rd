@@ -29,7 +29,9 @@ submit_validation_run(
 \item{expected_workspace_revision}{Optional displayed lifecycle revision.}
 
 \item{families}{Character vector containing linkage, dates, geography, structure,
-duplicates (exact rows) and/or scientific_duplicates (confirmed fields).}
+duplicates (exact rows), scientific_duplicates (confirmed fields), categories
+(saved categorical declarations), or units.
+Units are automatically included when saved unit-source associations exist.}
 
 \item{max_output_rows}{Per-family output-row budget, at most one million.}
 

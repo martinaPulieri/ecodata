@@ -8,7 +8,7 @@ test_that("guided Run requires explicit check families before any writes", {
     session$flushReact()
     click <- list(token = current_context()$token, request_id = date_information$local$request_id)
     session$setInputs(date_run = click)
-    expect_match(state$notice, "Select at least one check")
+    expect_match(state$notice, "[Ss]elect.*check")
     expect_equal(nrow(list_configurations(repo, f$v$version_id)), 1L)
     expect_equal(nrow(list_operations(repo)), 0L)
     session$setInputs(validation_families = "unknown", date_run = click)

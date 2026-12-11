@@ -1,0 +1,4 @@
+# EcoPortal is deliberately unconfigured. Never commit a real API key.
+# The launcher uses --vanilla: set these in its process environment when ready.
+ECOPORTAL_API_URL=https://data.ecoportal.lifewatch.eu
+ECOPORTAL_API_KEY=

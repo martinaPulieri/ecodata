@@ -9,8 +9,11 @@ date_confirmation_stage <- function(stage) {
   contract_copy(stage)
 }
 
-date_mapping_signature <- function(mapping)hash_text(json_text(list(table=mapping$table,
-  columns=mapping$columns,pattern_id=mapping$declared_pattern)))
+date_mapping_signature <- function(mapping) {
+  binding<-list(table=mapping$table,columns=mapping$columns,pattern_id=mapping$declared_pattern)
+  if(!is.null(mapping$century_policy))binding$century_policy<-mapping$century_policy
+  hash_text(json_text(binding))
+}
 
 date_confirmation_records <- function(confirmations,mappings,request,actor_id,resources) {
   if(is.null(confirmations))return(list()) # Legacy/programmatic calls do not invent UI events.

@@ -31,7 +31,12 @@ read_validation_archive <- function(path,version_id,resource_id,limits,cancelled
     location_issue<-if(!length(locations))"Descriptor table has no file location" else ""
     if(!length(locations))locations<-paste0("__missing_location_",n)
     fields<-xml2::xml_find_all(node,"./*[local-name()='field']")
-    field_specs<-lapply(seq_along(fields),function(i)c(list(term=attr_or(fields[[i]],"term","")),descriptor_index(fields[i])))
+    field_specs<-lapply(seq_along(fields),function(i){
+      spec<-c(list(term=attr_or(fields[[i]],"term","")),descriptor_index(fields[i]))
+      default<-xml2::xml_attr(fields[[i]],"default")
+      if(!is.na(default))spec$default<-default
+      spec
+    })
     key<-descriptor_index(xml2::xml_find_all(node,if(kind=="core")"./*[local-name()='id']" else "./*[local-name()='coreid']"))
     for(location in locations) {
       check_archive_entries(data.frame(Name=location,Length=0))

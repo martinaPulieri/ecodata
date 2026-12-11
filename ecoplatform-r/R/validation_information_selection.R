@@ -2,7 +2,9 @@
 # independent capabilities. UI selection never silently requests either one.
 validation_information_section <- function(input,current_context,families) {
   mounted<-shiny::reactiveVal(NULL)
-  shiny::observeEvent(current_context()$token,mounted(NULL),priority=30)
+  shiny::observeEvent(current_context()$token,{
+    mounted(if(any(families%in%input$validation_families))current_context()$token else NULL)
+  },priority=30)
   shiny::observeEvent(input$validation_families,{
     if(any(families%in%input$validation_families))mounted(current_context()$token)
   },ignoreNULL=TRUE,priority=10)

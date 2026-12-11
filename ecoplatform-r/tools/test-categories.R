@@ -1,0 +1,7 @@
+extra <- Sys.getenv("ECODATA_R_LIBRARY")
+if(nzchar(extra)) .libPaths(c(extra,.libPaths()))
+pkgload::load_all(".",quiet=TRUE)
+r <- testthat::test_dir("tests/testthat",filter="categor|ecoportal",reporter="summary",stop_on_failure=FALSE)
+counts <- colSums(as.data.frame(r)[,c("passed","failed","error","warning","skipped")])
+print(counts)
+if(sum(counts[c("failed","error","warning")]))quit(status=1)
