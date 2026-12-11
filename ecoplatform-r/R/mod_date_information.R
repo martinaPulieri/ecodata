@@ -327,6 +327,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
     user_duplicates<-if("duplicates"%in%families&&is.function(state$user_duplicate_collect))state$user_duplicate_collect() else NULL
     unit_draft<-if(is.function(state$unit_overview_collect))state$unit_overview_collect() else NULL
     category_draft<-if("categories"%in%families&&is.function(state$category_collect))state$category_collect() else NULL
+    taxonomy_draft<-if("taxonomy"%in%families&&is.function(state$taxonomy_collect))state$taxonomy_collect() else NULL
     ts<-tables()
     for(i in seq_along(ts))if("dates"%in%families&&ts[[i]]$status=="complete"&&
       !identical(input[[paste0("info_structure_",i)]],"none")&&date_mapping_ui_conflict(ctx$config,ts[[i]]$table_id))
@@ -343,10 +344,12 @@ workspace_date_information <- function(input,output,session,repo,current_context
     if(!save_dates){unit_cfg<-ctx$config;unit_cfg$metadata<-metadata
       metadata<-unit_overview_draft_metadata(repo,unit_cfg,unit_draft,workspace_actor(input))
       category_cfg<-ctx$config;category_cfg$metadata<-metadata
-      metadata<-category_draft_metadata(repo,category_cfg,category_draft,workspace_actor(input))}
+      metadata<-category_draft_metadata(repo,category_cfg,category_draft,workspace_actor(input))
+      taxonomy_cfg<-ctx$config;taxonomy_cfg$metadata<-metadata
+      metadata<-taxonomy_draft_metadata(repo,taxonomy_cfg,taxonomy_draft,workspace_actor(input))}
     saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,workspace_actor(input),
-      replace_table_ids=replacement_tables,geographic_draft=geography,user_duplicate_draft=user_duplicates,unit_draft=unit_draft,category_draft=category_draft) else ctx$config
-    if(!save_dates&&(length(geography$replace_table_ids)||!is.null(user_duplicates)||!is.null(unit_draft)||!is.null(category_draft)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
+      replace_table_ids=replacement_tables,geographic_draft=geography,user_duplicate_draft=user_duplicates,unit_draft=unit_draft,category_draft=category_draft,taxonomy_draft=taxonomy_draft) else ctx$config
+    if(!save_dates&&(length(geography$replace_table_ids)||!is.null(user_duplicates)||!is.null(unit_draft)||!is.null(category_draft)||!is.null(taxonomy_draft)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
       metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=workspace_actor(input),
       expected_workspace_revision=ctx$workspace_revision)
     op<-submit_validation_run(repo,ctx$version_id,saved$config_id,workspace_actor(input),local$submission_id,

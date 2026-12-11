@@ -29,7 +29,7 @@ prepare_date_information <- function(repo,version_id,config_id,expected_workspac
 }
 
 # Guided Run saves selected columns/formats; legacy confirmation events are optional.
-save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL,confirmations=NULL,scientific_draft=NULL,user_duplicate_draft=NULL,unit_draft=NULL,category_draft=NULL) {
+save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL,confirmations=NULL,scientific_draft=NULL,user_duplicate_draft=NULL,unit_draft=NULL,category_draft=NULL,taxonomy_draft=NULL) {
   cfg<-clarification_context(repo,request)
   scalar_text(actor_id,"actor_id")
   if(!is.list(declarations)||(!length(declarations)&&!length(replace_table_ids)))stop("Select date fields or explicitly specify tables to clear")
@@ -84,6 +84,8 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
   metadata<-unit_overview_draft_metadata(repo,unit_cfg,unit_draft,actor_id)
   category_cfg<-cfg;category_cfg$metadata<-metadata
   metadata<-category_draft_metadata(repo,category_cfg,category_draft,actor_id)
+  taxonomy_cfg<-cfg;taxonomy_cfg$metadata<-metadata
+  metadata<-taxonomy_draft_metadata(repo,taxonomy_cfg,taxonomy_draft,actor_id)
   metadata$date_format_selection<-date_selection_snapshot(cfg$metadata$date_format_selection,retained,mappings,receipts)
   save_configuration(repo,cfg$version_id,parsers=cfg$parsers,metadata=metadata,schema=cfg$schema,
     expected_revision=cfg$revision,actor_id=actor_id,validation_spec=spec,

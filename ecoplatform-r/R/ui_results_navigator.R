@@ -7,6 +7,7 @@ results_navigation_choices <- function(run) {
   if("geography" %in% families) choices <- c(choices,"Coordinates & geography"="geography")
   if("structure" %in% families) choices <- c(choices,"Text & structure"="structure")
   if("categories" %in% families) choices <- c(choices,"Categorical columns"="categories")
+  if("taxonomy" %in% families) choices <- c(choices,"Scientific name formatting"="taxonomy")
   if("linkage" %in% families) choices <- c(choices,"Table relationships"="linkage")
   if(any(c("duplicates","scientific_duplicates") %in% families)) {
     choices <- c(choices,"Duplicate check"="duplicate_check")
@@ -107,6 +108,7 @@ results_selected_summary <- function(s, kind) {
     all_issues=shiny::p("Saved findings and date/calendar issues across all checks. Select a check for its summary, or open all check summaries and coverage below."),
     units=unit_results_summary_ui(s),
     categories=category_summary_ui(s),
+    taxonomy=taxonomy_summary_ui(s),
     dates=validation_counts_table("Date classifications",s$date_counts),
     geography=if(length(s$geography_counts))validation_geography_counts(s$geography_counts,s$geography_rule_names),
     structure=structure_summary_ui(s,s$run),

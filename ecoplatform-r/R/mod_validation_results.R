@@ -47,6 +47,9 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     shiny::div(class="results-selected-heading",shiny::h3(if(kind=="all_issues")"All errors and warnings" else item$label),shiny::p(class="muted",item$status))
   })
   output$results_selected_summary<-shiny::renderUI(results_selected_summary(summary(),input$validation_detail))
+  output$results_taxonomy_summary<-shiny::renderUI({
+    if(identical(input$validation_detail,"taxonomy"))taxonomy_summary_ui(summary()) else NULL
+  })
   issues<-shiny::reactive({
     run<-selected();local$active_run
     kind<-input$validation_detail
@@ -94,6 +97,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         if(length(s$geography_counts))validation_geography_counts(s$geography_counts,s$geography_rule_names),
         if("structure"%in%unlist(run$request$families))structure_summary_ui(s,run),
         if("categories"%in%unlist(run$request$families))category_summary_ui(s),
+        if("taxonomy"%in%unlist(run$request$families))taxonomy_summary_ui(s),
         if("duplicates"%in%unlist(run$request$families))duplicate_summary_ui(s),
         if("scientific_duplicates"%in%unlist(run$request$families))scientific_duplicate_summary_ui(s),
         if(nrow(s$findings))shiny::p(paste("Saved findings:",paste(paste(s$findings$severity,s$findings$count),collapse="; "))),
@@ -101,8 +105,8 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         shiny::tags$table(class="table table-striped validation-coverage",
           shiny::tags$thead(shiny::tags$tr(lapply(c("Check","Mapping","State","Population","Evaluated","Unassessed / unclassified units","Explanation"),shiny::tags$th))),
           shiny::tags$tbody(lapply(s$mappings,function(m){
-            population<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates","units","categories"))m$population_count else m$extension_population
-            evaluated<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates","units","categories"))m$evaluated_rows else m$evaluated_measurements
+            population<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates","units","categories","taxonomy"))m$population_count else m$extension_population
+            evaluated<-if(m$family%in%c("dates","calendar","geography","structure","duplicates","scientific_duplicates","units","categories","taxonomy"))m$evaluated_rows else m$evaluated_measurements
             label<-if(m$family=="geography")paste(m$group_id,validation_geography_table_label(run,m$table_id),sep=" — ") else
               if(m$family%in%c("structure","duplicates","scientific_duplicates"))validation_geography_table_label(run,m$table_id) else
               if(is.null(m$mapping_id))"Unresolved mapping" else m$mapping_id
@@ -136,7 +140,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     run<-selected();local$active_run
     kind<-input$validation_detail
     if(identical(kind,"all_issues"))kind<-"findings"
-    if(is.null(kind)||!kind%in%c("dates","calendar","linkage","geography","structure","duplicates","scientific_duplicates","duplicate_check","units","categories","findings","checks"))kind<-"dates"
+    if(is.null(kind)||!kind%in%c("dates","calendar","linkage","geography","structure","duplicates","scientific_duplicates","duplicate_check","units","categories","taxonomy","findings","checks"))kind<-"dates"
     page<-suppressWarnings(as.integer(input$validation_page));if(length(page)!=1L||is.na(page)||page<1L)page<-1L
     size<-suppressWarnings(as.integer(input$validation_page_size));if(length(size)!=1L||is.na(size)||!size%in%c(1L,25L,50L,100L))size<-25L
     filter<-input$validation_filter
@@ -170,6 +174,7 @@ workspace_validation_results<-function(input,output,session,repo,current_context
         Group=if(is.null(r$group_id))"" else r$group_id,Mapping=if(is.null(r$mapping_id))"" else r$mapping_id)
       if(kind=="units")return(unit_finding_record(r,binding$Table))
       if(kind=="categories")return(category_inventory_record(r,binding$Table))
+      if(kind=="taxonomy")return(taxonomy_finding_record(r,binding$Table))
       if(kind%in%c("duplicate_check","duplicates")&&identical(r$contract_version,"user-duplicate-group-1.0"))return(data.frame(
         Table=binding$Table,Comparison=r$comparison$name,Outcome=duplicate_outcome_label(r),Members=r$member_count,Rows=duplicate_rows_display(r),
         "Compared columns"=duplicate_column_display(r,r$comparison$columns),

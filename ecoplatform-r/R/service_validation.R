@@ -6,7 +6,7 @@
 #' @param expected_workspace_revision Optional displayed lifecycle revision.
 #' @param families Character vector containing linkage, dates, geography, structure,
 #'   duplicates (exact rows), scientific_duplicates (confirmed fields), categories
-#'   (saved categorical declarations), or units.
+#'   (saved categorical declarations), taxonomy (scientific name formatting), or units.
 #'   Units are automatically included when saved unit-source associations exist.
 #' @param max_output_rows Per-family output-row budget, at most one million.
 #' @param reference_root Explicit local geographic reference folder, or NULL.
@@ -20,9 +20,10 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
   expected_workspace_revision=NULL,families=c("linkage","dates"),max_output_rows=100000L,
   reference_root=NULL,reference_manifest=NULL) {
   contract_texts(families,"families")
-  if(anyDuplicated(families)||any(!families%in%c("linkage","dates","geography","structure","duplicates","scientific_duplicates","units","categories")))stop("Unsupported validation families")
+  if(anyDuplicated(families)||any(!families%in%c("linkage","dates","geography","structure","duplicates","scientific_duplicates","units","categories","taxonomy")))stop("Unsupported validation families")
   families<-unit_validation_families(families,get_configuration(repo,config_id))
   if("categories"%in%families&&!length(category_mappings(get_configuration(repo,config_id))))stop("Save at least one categorical column before running")
+  if("taxonomy"%in%families&&!length(taxonomy_mappings(get_configuration(repo,config_id))))stop("Save at least one scientific name mapping before running")
   limits<-list(max_output_rows=integer_bound(max_output_rows,"max_output_rows",1000000L))
   scalar_text(actor_id,"actor_id");scalar_text(request_id,"request_id")
   request<-contract_copy(list(version_id=version_id,config_id=config_id,actor_id=actor_id,
@@ -47,6 +48,7 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
     if("units"%in%families)frozen$unit_catalogue<-freeze_unit_catalogue()
     if("structure"%in%families)frozen$structure_rules<-freeze_structure_rules()
     if("categories"%in%families)frozen$category_rules<-freeze_category_rules()
+    if("taxonomy"%in%families)frozen$taxonomy_rules<-freeze_taxonomy_rules()
     if("duplicates"%in%families)frozen$duplicate_rules<-if(is.null(user_duplicate_settings(cfg)))freeze_duplicate_rules() else
       catalogue_snapshot(read_validation_catalogue("user-duplicates-1.0","user-duplicates-1.0"))
     if("scientific_duplicates"%in%families)frozen$scientific_duplicate_rules<-freeze_scientific_duplicate_rules()
@@ -150,6 +152,7 @@ validation_progress <- function(repo,operation_id,token,family,status,message) w
 invalidate_validation_family <- function(result,family,bad) {
   if(family=="units")return(invalidate_unit_sources(result,bad))
   if(family=="categories")return(invalidate_category_sources(result,bad))
+  if(family=="taxonomy")return(invalidate_taxonomy_sources(result,bad))
   if(family=="scientific_duplicates")return(invalidate_scientific_duplicate_sources(result,bad))
   if(family=="duplicates")return(invalidate_duplicate_sources(result,bad))
   if(family=="structure")return(invalidate_structure_sources(result,bad))
@@ -208,6 +211,8 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
       if(cancelled())break
       validation_progress(repo,operation_id,worker_token,family,"running","Reading full configured tables and evaluating enabled checks")
       families[[family]]<-tryCatch({
+        if(family=="taxonomy")run_taxonomy_family(repo,f,run$request$limits,cancelled,
+          function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else
         if(family=="categories")run_category_family(repo,f,run$request$limits,cancelled,
           function(message)validation_progress(repo,operation_id,worker_token,family,"running",message)) else
         if(family=="units")run_unit_family(repo,f,run$request$limits,cancelled,

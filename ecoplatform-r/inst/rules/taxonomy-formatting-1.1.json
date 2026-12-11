@@ -1,0 +1,22 @@
+{
+  "catalogue_version": "taxonomy-formatting-1.1",
+  "rule_version": "1.1",
+  "independent_marker_checks": true,
+  "placeholders": ["", "NA", "N/A", "unknown", "unidentified", "?"],
+  "comparison_budget": 100000,
+  "rules": {
+    "TAX-01": {"name":"Missing name or placeholder","severity":"warning","version":"1.0"},
+    "TAX-02": {"name":"Whitespace or import artifacts","severity":"warning","version":"1.0"},
+    "TAX-03": {"name":"Capitalization","severity":"warning","version":"1.1"},
+    "TAX-04": {"name":"Abbreviated genus","severity":"warning","version":"1.0"},
+    "TAX-05": {"name":"Informal identification or morphospecies","severity":"information","version":"1.1"},
+    "TAX-06": {"name":"Identification qualifier","severity":"information","version":"1.0"},
+    "TAX-07": {"name":"Suspicious characters","severity":"warning","version":"1.0"},
+    "TAX-08": {"name":"Incomplete name structure","severity":"warning","version":"1.1"},
+    "TAX-09": {"name":"Multiple identifications or appended notes","severity":"warning","version":"1.0"},
+    "TAX-10": {"name":"Mapped genus or rank conflict","severity":"warning","version":"1.0"},
+    "TAX-11": {"name":"Inconsistent local label variants","severity":"warning","version":"1.0"},
+    "TAX-12": {"name":"Similar spelling candidate","severity":"warning","version":"1.0"},
+    "TAX-13": {"name":"Name structure requires review","severity":"information","version":"1.0"}
+  }
+}

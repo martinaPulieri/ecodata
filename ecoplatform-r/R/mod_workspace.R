@@ -311,6 +311,10 @@ workspace_server <- function(id, repo) {
       prepared_request=shiny::reactive(date_information$local$request),
       enabled=shiny::reactive("categories"%in%input$validation_families))
     state$category_collect<-category_information$collect
+    taxonomy_information <- taxonomy_information_server("taxonomy",repo,current_context,check_form,
+      prepared_request=shiny::reactive(date_information$local$request),
+      enabled=shiny::reactive("taxonomy"%in%input$validation_families))
+    state$taxonomy_collect<-taxonomy_information$collect
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)
   })
 }

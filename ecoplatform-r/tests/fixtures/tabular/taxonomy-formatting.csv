@@ -1,0 +1,19 @@
+name,structure,rule
+Quercus robur,binomial,
+quercus Robur,binomial,TAX-03
+Q. robur,binomial,TAX-04
+Quercus sp.1,informal,TAX-05
+Quercus sp.2,informal,TAX-05
+Quercus cf. robur,qualified,TAX-06
+Quercus robur subsp.,binomial,TAX-08
+"",missing,TAX-01
+NA,missing,TAX-01
+Quercus ro​bur,unsupported,TAX-07
+Quercus robur; Fagus sylvatica,unsupported,TAX-09
+Quercus,genus,
+"Quercus robur (L.) Smith, 1900",binomial,
+Quercus robur subsp. broteroana,trinomial,
+Quercus agrifolia var. oxyadenia,trinomial,
+Quercus (Lepidobalanus) robur,special,
+Quercus robur × Quercus petraea,special,
+Candidatus Liberibacter asiaticus,unsupported,

@@ -20,7 +20,7 @@ query_validation_details(
 
 \item{kind}{dates (lexical), calendar, linkage, geography, structure,
 duplicate_check (combined), duplicates, scientific_duplicates (findings),
-units (QUDT exceptions), categories (distinct-value inventories), findings or
+units (QUDT exceptions), categories (distinct-value inventories), taxonomy (scientific name formatting findings), findings or
 checks. Legacy individual duplicate kinds remain supported.}
 
 \item{page}{One-based page number.}

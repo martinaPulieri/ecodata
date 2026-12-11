@@ -13,6 +13,10 @@ results_issue_name <- function(entry, run, summary) {
   r<-entry$record;status<-r$status;id<-r$rule_id
   if(identical(id,"CAT-03"))return("Controlled vocabulary not assessed")
   if(entry$family=="categories")return(category_record_label(r))
+  if(entry$family=="taxonomy"){
+    label<-run$frozen$taxonomy_rules$snapshot$rules[[id]]$name
+    return(if(is.null(label))r$reason else label)
+  }
   if(entry$family=="calendar") {
     labels<-run$frozen$calendar_rules$snapshot$classifications
     return(if(!is.null(labels[[status]]))labels[[status]] else geographic_display(status))
@@ -40,7 +44,8 @@ results_issue_name <- function(entry, run, summary) {
 
 results_issue_table <- function(records, run, summary) {
   categorical<-length(records)>0L&&all(vapply(records,function(e)identical(e$family,"categories"),logical(1)))
-  headers<-if(categorical)c("Finding","Flagged value and comparison","Explanation") else
+  taxonomy<-length(records)>0L&&all(vapply(records,function(e)identical(e$family,"taxonomy"),logical(1)))
+  headers<-if(taxonomy)c("Finding","Original name","Explanation & evidence") else if(categorical)c("Finding","Flagged value and comparison","Explanation") else
     c("Error name","Value with error","Explanation")
   shiny::div(class="results-issue-scroll",shiny::tags$table(class=if(categorical)"results-issue-table results-category-table" else "results-issue-table",
     shiny::tags$caption(class="visually-hidden","Errors, warnings and assessment issues for the selected checks"),
@@ -64,7 +69,12 @@ results_issue_table <- function(records, run, summary) {
         if(family%in%c("duplicates","scientific_duplicates"))paste("Rows",duplicate_rows_display(r)) else
         if(length(r$row_locators))paste("Rows",paste(sub(".*:row:","",unlist(r$row_locators)),collapse=", ")) else ""
       original<-results_issue_text(r$original_values)
-      if(family=="categories"&&length(r$original_values))original<-results_issue_text(unique(unlist(r$original_values,use.names=FALSE)))
+      if(family%in%c("categories","taxonomy")&&length(r$original_values))original<-results_issue_text(unique(unlist(r$original_values,use.names=FALSE)))
+      if(family=="taxonomy"){
+        original<-r$original_value
+        location<-paste(if(length(r$targets)&&identical(r$targets[[1]]$source_kind,"header"))"Source column(s)" else "Source cell(s)",
+          paste(vapply(r$targets,function(t)if(is.null(t$row_number))as.character(t$column_position+1L) else paste0("row ",t$row_number,", column ",t$column_position+1L),character(1)),collapse="; "))
+      }
       field<-if(!is.null(mapping$columns))paste(vapply(mapping$columns,function(c)c$original_header,character(1)),collapse=" · ") else
         if(!is.null(column$original_header))column$original_header else ""
       full_fields<-NULL
@@ -112,6 +122,9 @@ results_issue_table <- function(records, run, summary) {
             paste(r$affected_rows,if(r$affected_rows==1L)"occurrence" else "occurrences")),
           if(family=="categories")category_comparison_ui(r)),
         shiny::tags$td(shiny::p(class="issue-explanation",explanation),
+          if(family=="taxonomy")shiny::tagList(shiny::p(paste(r$affected_items,"source occurrences")),
+            shiny::tags$pre(class="issue-original",structure_visible_text(r$original_value)),
+            if(!is.null(r$suggested_value))shiny::p(paste("Formatting suggestion:",r$suggested_value))),
           shiny::tags$details(class="issue-evidence",shiny::tags$summary("Rule & evidence"),
             if(!is.null(r$rule_id))shiny::p(paste("Rule:",r$rule_id)),
             if(!is.null(entry$mapping_id))shiny::p(paste("Mapping:",entry$mapping_id)),

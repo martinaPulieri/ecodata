@@ -2,7 +2,7 @@
 # Successes stay in the original full-record views, not in this issue table.
 query_results_issues <- function(repo, operation_id, kind="all_issues", page=1L, page_size=25L) {
   get_validation_run(repo,operation_id)
-  kind<-contract_enum(kind,c("all_issues","dates","calendar","geography","structure","linkage","units","categories",
+  kind<-contract_enum(kind,c("all_issues","dates","calendar","geography","structure","linkage","units","categories","taxonomy",
     "duplicate_check","duplicates","scientific_duplicates","findings","checks"),"issue kind")
   page<-integer_bound(page,"page",.Machine$integer.max)
   page_size<-integer_bound(page_size,"page_size",200L)

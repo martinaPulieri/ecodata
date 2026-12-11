@@ -137,6 +137,6 @@ validation_status_label<-function(x) {
   result<-unname(labels[x]); result[is.na(result)]<-x[is.na(result)];result
 }
 validation_family_label<-function(x) {
-  labels<-c(categories="Categorical columns",units="Units - QUDT",linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",structure="Text structure",duplicates="Duplicate check",scientific_duplicates="Duplicate check: scientific candidates (legacy)",run="Run")
+  labels<-c(taxonomy="Scientific name formatting",categories="Categorical columns",units="Units - QUDT",linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",structure="Text structure",duplicates="Duplicate check",scientific_duplicates="Duplicate check: scientific candidates (legacy)",run="Run")
   result<-unname(labels[x]);result[is.na(result)]<-x[is.na(result)];result
 }
