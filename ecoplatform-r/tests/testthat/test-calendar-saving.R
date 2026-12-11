@@ -2,7 +2,7 @@ test_that("new date runs freeze calendar rules and save separate calendar dimens
   repo<-new_test_repo();f<-calendar_fixture(repo)
   id<-calendar_run(repo,f)
   run<-get_validation_run(repo,id);out<-get_validation_result(repo,id)
-  expect_equal(run$frozen$calendar_rules$version,"calendar-rules-1.0")
+  expect_equal(run$frozen$calendar_rules$version,"calendar-rules-1.1")
   expect_equal(run$frozen$calendar_rules$sha256,hash_text(json_text(run$frozen$calendar_rules$snapshot)))
   expect_equal(out$contract_version,"validation-run-1.1")
   expect_true(out$calendar_validation)

@@ -16,21 +16,27 @@ workspace_date_information <- function(input,output,session,repo,current_context
   ns<-session$ns
   local<-shiny::reactiveValues(request=NULL,token=NULL,process=NULL,status="idle",
     error=NULL,request_id=NULL,submission_id=NULL,submitted=FALSE,submitted_selection=NULL,
-    operation=NULL,worker_selection=NULL,worker_scope=NULL)
+    operation=NULL,worker_selection=NULL,worker_scope=NULL,started=FALSE,resource=NULL)
   date_request<-shiny::reactiveVal(NULL)
   formats_context<-NULL
+  unit_pending<-function()is.function(state$unit_overview_ready)&&isTRUE(state$unit_overview_ready())
   selected_families<-function(){
-    if(!length(input$validation_families))return(character())
-    sort(validation_selected_families(input$validation_families))
+    if(!length(input$validation_families)){
+      ctx<-tryCatch(current_context(),shiny.silent.error=function(e)NULL)
+      return(if(unit_pending()||(!is.null(ctx)&&length(unit_source_mappings(ctx$config))))"units" else character())
+    }
+    sort(unique(c(validation_selected_families(input$validation_families),if(unit_pending())"units")))
   }
   format_id<-function(i,j)paste0("info_format_",i,"_",j,"_",substr(hash_text(local$request_id),1,10))
   stop_worker<-function(){p<-shiny::isolate(local$process);if(!is.null(p)&&p$is_alive())p$kill();local$process<-NULL}
   session$onSessionEnded(stop_worker)
   shiny::observeEvent(current_context()$token,{
+    ctx<-current_context();same_resource<-identical(local$resource,ctx$resource_id)
     stop_worker();local$request<-NULL;local$status<-"idle";local$error<-NULL
     local$token<-current_context()$token;local$request_id<-new_id(repo,"date_workflow")
     local$submission_id<-new_id(repo,"selected_validation");date_request(NULL)
-    shiny::updateCheckboxGroupInput(session,"validation_families",selected=character())
+    local$resource<-ctx$resource_id;local$started<-FALSE
+    if(!same_resource)shiny::updateCheckboxGroupInput(session,"validation_families",selected=character())
     local$submitted<-FALSE;local$worker_selection<-NULL;local$worker_scope<-NULL;formats_context<<-NULL
   },ignoreInit=FALSE,priority=30)
   tables<-shiny::reactive({shiny::req(local$request);ctx<-current_context()
@@ -40,19 +46,23 @@ workspace_date_information <- function(input,output,session,repo,current_context
     latest<-utils::tail(list_configurations(repo,ctx$version_id)$config_id,1)
     ready<-!is.null(state$inspection)&&identical(state$inspection$config_id,ctx$config$config_id)
     shiny::div(class="workflow-bottom",validation_bound_button(ns,"date_next","Next",
-      list(token=ctx$token),!ready||ctx$workspace_state!="active"||ctx$config$config_id!=latest))
+      list(token=ctx$token),!ready||!length(input$validation_families)||ctx$workspace_state!="active"||ctx$config$config_id!=latest))
   })
   begin<-function(){
     ctx<-check_form()
     if(!identical(input$date_next$token,ctx$token))stop("The Next button context has changed")
     if(is.null(state$inspection)||!identical(state$inspection$config_id,ctx$config$config_id))stop("Save and generate the preview first")
+    validation_selected_families(input$validation_families)
     clarification_context(repo,list(contract_version="clarification-questions-1.0",version_id=ctx$version_id,
       config_id=ctx$config$config_id,config_hash=ctx$config$context_hash,workspace_revision=ctx$workspace_revision))
     shiny::updateTabsetPanel(session,"view",selected="clarifications")
+    local$started<-TRUE
+    prepare_selected()
     session$onFlushed(function(){session$sendCustomMessage("ecodata-scroll",ns("date_information_panel"))},once=TRUE)
   }
   shiny::observeEvent(input$date_next,attempt(begin))
   prepare_selected<-function(){
+    if(!isTRUE(local$started))return(invisible(NULL))
     families<-selected_families()
     # An empty selection needs no source/configuration, including at startup.
     if(!length(families)){
@@ -71,7 +81,11 @@ workspace_date_information <- function(input,output,session,repo,current_context
     stop_worker();local$worker_selection<-NULL;local$worker_scope<-NULL;local$error<-NULL
     if(validation_information_covers(local$request,families)){local$status<-"ready";return(invisible(NULL))}
     if(!is.null(validation$local$active_run)&&validation$local$active_run$status%in%c("queued","running"))return(invisible(NULL))
-    if(is.null(state$inspection)||!identical(state$inspection$config_id,ctx$config$config_id)){
+    current_preparation<-!is.null(local$request)&&identical(local$request$config_id,ctx$config$config_id)&&
+      "tables"%in%prepared_information_capabilities(local$request)
+    unit_preparation<-if(unit_pending()&&is.function(state$unit_overview_preparation))state$unit_overview_preparation() else NULL
+    if(is.null(unit_preparation)&&!length(unit_source_mappings(ctx$config))&&!length(category_mappings(ctx$config))&&!current_preparation&&
+       (is.null(state$inspection)||!identical(state$inspection$config_id,ctx$config$config_id))){
       local$status<-"idle";return(invisible(NULL))
     }
     ctx<-check_form()
@@ -80,13 +94,21 @@ workspace_date_information <- function(input,output,session,repo,current_context
     if("dates"%in%capabilities)scope<-setdiff(scope,"dates")
     if("linkage"%in%capabilities)scope<-setdiff(scope,"linkage")
     ctx$information_families<-scope
-    ctx$information_preparation<-local$request$preparation
+    ctx$information_preparation<-if(!is.null(local$request$preparation))local$request$preparation else unit_preparation
+    if(identical(scope,"units")&&!is.null(unit_preparation)){
+      local$request<-merge_validation_information(local$request,prepare_date_information(repo,ctx$version_id,ctx$config$config_id,
+        ctx$workspace_revision,families="units",preparation=unit_preparation))
+      local$status<-"ready";return(invisible(NULL))
+    }
     local$status<-"checking";local$token<-ctx$token;local$worker_selection<-families;local$worker_scope<-scope
     local$process<-tryCatch(start_date_information_worker(repo,ctx),error=function(e){
       local$status<-"failed";local$error<-conditionMessage(e);stop(e)})
   }
-  shiny::observeEvent(input$validation_families,attempt(prepare_selected),ignoreNULL=FALSE,priority=20)
+  shiny::observeEvent(list(input$validation_families,unit_pending()),attempt(prepare_selected),ignoreNULL=FALSE,priority=20)
   shiny::observeEvent(input$information_retry,attempt(prepare_selected))
+  shiny::observeEvent(list(current_context()$token,state$inspection$config_id,input$form_context),{
+    if(isTRUE(local$started)&&identical(input$form_context,current_context()$token))attempt(prepare_selected())
+  },ignoreInit=FALSE)
   shiny::observeEvent(validation$local$active_run$status,{
     run<-validation$local$active_run
     if(!is.null(run)&&!run$status%in%c("queued","running")&&isTRUE(local$submitted)&&
@@ -106,7 +128,8 @@ workspace_date_information <- function(input,output,session,repo,current_context
   output$date_information_panel<-shiny::renderUI({
     ctx<-current_context()
     families<-tryCatch(selected_families(),error=function(e)character())
-    if(!length(families))return(shiny::p("Select checks to run. Required information is prepared only for the selected checks."))
+    if(!length(families))return(shiny::p("Select checks to run in Configuration, then click Next."))
+    if(!isTRUE(local$started)&&is.null(local$request))return(shiny::p("Click Next in Configuration to find the missing information for your selected checks."))
     common<-if(is.null(local$request))NULL else {
       questions<-Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,
         selected_information_questions(local$request$questions,families))
@@ -117,6 +140,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
         if("structure"%in%families)shiny::p("Text structure: no additional semantic information is required; source reading settings still apply."))
     }
     content<-if(local$status=="checking")shiny::tagList(
+      shiny::h3("Checking missing information"),
       shiny::p(role="status",if("dates"%in%local$worker_scope)"Preparing date information for selected checks..." else
         if("linkage"%in%local$worker_scope)"Preparing relationship information for selected checks..." else "Preparing source tables for selected checks..."),
       shiny::div(class="progress",role="progressbar",`aria-label`="Checking missing information",
@@ -128,11 +152,12 @@ workspace_date_information <- function(input,output,session,repo,current_context
       if(is.null(local$request)) {
         run<-validation$local$active_run
         if(!is.null(run)&&run$status%in%c("queued","running"))shiny::p("Validation is running. Follow its progress below.") else
-          shiny::p("Save and generate a preview under Data and configuration, then select checks to prepare their required information.")
+          shiny::p("Save and generate a preview under Configuration, then select checks to prepare their required information.")
       } else if(!"dates"%in%families) {
         shiny::p("Source information is prepared for the selected checks. No date-format review was requested.")
       } else shiny::p("Date information is ready for review.")
-    shiny::tagList(content,common)
+    shiny::tagList(content,common,if(length(unit_source_mappings(ctx$config)))
+      shiny::p("Units - QUDT runs automatically when you click Run checks, using saved unit-source associations. Findings will appear in Results."))
   })
   # This form stays mounted while selected checks/status change. Its source
   # changes only when date preparation or the file/configuration changes.
@@ -156,9 +181,14 @@ workspace_date_information <- function(input,output,session,repo,current_context
               if(length(saved))shiny::p(class="field-help",paste("Previously saved date columns and formats loaded from revision",ctx$config$revision,". Review the selections before running validation.")),
               shiny::selectInput(ns(paste0("info_structure_",i)),"Date structure",c("No date fields"="none","Single field(s)"="single","Separate day, month and year"="split","Separate month and year"="split-month-year","Year only"="split-year"),
                 selected=if(length(split_saved)&&!length(selected))date_mapping_structure(split_saved[[1]]) else "single"),
-              shiny::conditionalPanel(sprintf("input['%s'] === 'single'",ns(paste0("info_structure_",i))),
-                shiny::selectInput(ns(paste0("info_fields_",i)),"Date field",c(list("Select column(s)"=""),ranked_date_column_choices(t$schema,suggestions)),selected=selected,multiple=TRUE)),
-              shiny::uiOutput(ns(paste0("info_formats_",i))))
+              shiny::div(class="date-selection-row",
+                shiny::div(class="date-field-cell",`data-date-field-structure`=ns(paste0("info_structure_",i)),
+                  `data-date-field-input`=ns(paste0("info_fields_",i)),
+                  shiny::selectInput(ns(paste0("info_fields_",i)),"Date field",c(list("Select column(s)"=""),ranked_date_column_choices(t$schema,suggestions)),selected=selected,multiple=TRUE)),
+                shiny::div(class="date-format-cell",date_controls_output(ns(paste0("info_formats_",i)),
+                  date_placeholder_format_ui(ns,format_id(i,"pending"))))),
+              date_controls_output(ns(paste0("info_centuries_",i)),
+                date_century_policy_ui(ns,format_id(i,"pending"),available=FALSE)))
           })),
           shiny::p(class="field-help","Date checks require date columns and formats, or an explicit No date fields selection. Unselected checks do not require these fields. Original values remain unchanged."))
   })
@@ -194,36 +224,47 @@ workspace_date_information <- function(input,output,session,repo,current_context
     date_request(local$request)
     ts<-tables()
     for(i in seq_along(ts))local({
-      index<-i;t<-ts[[i]];last_structure<-NULL
+      index<-i;t<-ts[[i]];last_structure<-NULL;component_drafts<-list()
       output[[paste0("info_formats_",index)]]<-shiny::renderUI({
         shiny::req(date_request())
         if(t$status!="complete")return(NULL)
-        split_saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&date_mapping_structure(m)==input[[paste0("info_structure_",index)]],
-          current_context()$config$validation_spec$date_mappings)
         structure<-input[[paste0("info_structure_",index)]]
+        if(is.null(structure))structure<-"single"
+        if(length(date_structure_roles(last_structure))) {
+          previous_roles<-date_structure_roles(last_structure)
+          component_drafts[[last_structure]]<<-shiny::isolate(list(
+            fields=stats::setNames(lapply(previous_roles,function(role)input[[paste0("info_",role,"_",index)]]),previous_roles),
+            pattern=input[[format_id(index,"components")]]))
+        }
+        last_structure<<-structure
+        split_saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&date_mapping_structure(m)==structure,
+          current_context()$config$validation_spec$date_mappings)
         roles<-date_structure_roles(structure)
-        if(identical(structure,"none"))return(NULL)
+        if(identical(structure,"none"))return(date_placeholder_format_ui(ns,format_id(index,"pending")))
         hints<-date_request()$date_fields[[match(t$table_id,vapply(date_request()$date_fields,`[[`,character(1),"table_id"))]]
         if(length(roles)) {
           selected<-stats::setNames(lapply(roles,function(role){
-            previous<-shiny::isolate(input[[paste0("info_",role,"_",index)]])
-            if(identical(last_structure,structure)&&!is.null(previous))return(previous)
+            previous<-component_drafts[[structure]]$fields[[role]]
+            if(!is.null(previous))return(previous)
             if(length(split_saved))as.character(split_saved[[1]]$columns[[role]]$position) else ""
           }),roles)
           pattern<-switch(structure,split="split-numeric",`split-month-year`="split-month-year",`split-year`="split-year")
-          previous<-shiny::isolate(input[[format_id(index,"components")]])
+          previous<-component_drafts[[structure]]$pattern
           chosen<-if(length(split_saved))split_saved[[1]]$declared_pattern else ""
-          if(!is.null(previous)&&previous%in%c("",pattern)&&identical(last_structure,structure))chosen<-previous
-          last_structure<<-structure
-          return(shiny::tagList(
+          if(!is.null(previous)&&previous%in%c("",pattern))chosen<-previous
+          ready<-all(vapply(selected,function(x)length(x)==1L&&!is.na(x)&&nzchar(x),logical(1)))
+          return(shiny::div(`data-date-components`=paste(vapply(roles,function(role)ns(paste0("info_",role,"_",index)),character(1)),collapse="|"),
+            `data-component-format`=ns(format_id(index,"components")),
             lapply(roles,function(role)shiny::selectInput(ns(paste0("info_",role,"_",index)),
               paste0(toupper(substr(role,1,1)),substring(role,2)," field"),
               c(list("Select a column"=""),ranked_component_column_choices(t$schema,hints,structure,role)),selected=selected[[role]])),
-            shiny::selectInput(ns(format_id(index,"components")),"Date format",
-              c("Choose a format"="",stats::setNames(pattern,date_patterns("date-patterns-1.3")$patterns[[pattern]]$format)),selected=chosen)))
+            date_control_disabled(shiny::selectInput(ns(format_id(index,"components")),"Date format",
+              c("Choose a format"="",stats::setNames(pattern,date_patterns("date-patterns-1.3")$patterns[[pattern]]$format)),selected=chosen),!ready)))
         }
         last_structure<<-structure
         fields<-input[[paste0("info_fields_",index)]]
+        fields<-fields[nzchar(fields)]
+        if(!length(fields))return(date_placeholder_format_ui(ns,format_id(index,"pending")))
         patterns<-date_patterns("date-patterns-1.3")$patterns
         ids<-names(Filter(function(p)p$kind!="split",patterns))
         shiny::tagList(lapply(fields[nzchar(fields)],function(position){
@@ -241,9 +282,34 @@ workspace_date_information <- function(input,output,session,repo,current_context
               paste("Suggested format:",patterns[[hint$selected]]$format,".",hint$reason)),
             if(!is.null(hint$selected)&&identical(patterns[[hint$selected]]$timezone,"unspecified"))
               shiny::p(class="field-help","Timezone is not specified in the source. UTC is not assumed."),
-            if(any(vapply(patterns[unlist(hint$candidates)],function(p)isTRUE(p$widths$year==2),logical(1))))
-              shiny::p(class="field-help","Two-digit years are preserved as written. A century is not inferred."),
             shiny::p(class="field-help",paste("Examples:",paste(unlist(hint$examples),collapse=" | "))))
+        }))
+      })
+      output[[paste0("info_centuries_",index)]]<-shiny::renderUI({
+        shiny::req(date_request())
+        if(t$status!="complete")return(NULL)
+        structure<-input[[paste0("info_structure_",index)]]
+        if(is.null(structure))structure<-"single"
+        fields<-input[[paste0("info_fields_",index)]]
+        fields<-fields[nzchar(fields)]
+        if(!identical(structure,"single")||!length(fields))
+          return(date_century_policy_ui(ns,format_id(index,"pending"),available=FALSE))
+        shiny::tagList(lapply(fields[nzchar(fields)],function(position){
+          j<-suppressWarnings(as.integer(position))
+          if(is.na(j)||j<0L||j>=length(t$schema$headers))return(NULL)
+          saved<-Filter(function(m)identical(m$table$table_id,t$table_id)&&setequal(names(m$columns),"value")&&m$columns$value$position==j,
+            shiny::isolate(current_context()$config$validation_spec$date_mappings))
+          policy<-if(length(saved))saved[[1]]$century_policy else NULL
+          id<-format_id(index,j)
+          # Only parent/field changes rebuild this output. Format and policy
+          # visibility changes are client-side, preserving unsaved choices.
+          draft<-shiny::isolate(stats::setNames(lapply(c("mode","base","cutoff"),
+            function(part)input[[date_century_input_id(id,part)]]),c("mode","base","cutoff")))
+          pattern<-shiny::isolate(input[[id]])
+          if(is.null(pattern)&&length(saved))pattern<-saved[[1]]$declared_pattern
+          shiny::tagList(
+            if(length(fields)>1L)shiny::p(class="field-help",paste("Century policy for",t$schema$headers[[j+1L]])),
+            date_century_policy_ui(ns,id,policy,draft,pattern_id=pattern))
         }))
       })
     })
@@ -251,13 +317,16 @@ workspace_date_information <- function(input,output,session,repo,current_context
   shiny::observeEvent(input$date_run,attempt(function(){
     ctx<-check_form();payload<-input$date_run
     if(local$submitted)return()
-    families<-validation_selected_families(input$validation_families)
+    families<-selected_families()
+    if(!length(families))stop("Select checks or save unit-source associations first")
     if(local$status!="ready"||is.null(local$request)||!identical(payload$token,ctx$token)||
        !identical(payload$request_id,local$request_id)||!validation_information_covers(local$request,families))
       stop("Selected-check information is not ready or its context changed; review the selected checks again")
     pending<-list_pending_operations(repo)
     if(any(pending$version_id==ctx$version_id & pending$operation_type=="validation"))stop("A validation run is already queued or running")
     user_duplicates<-if("duplicates"%in%families&&is.function(state$user_duplicate_collect))state$user_duplicate_collect() else NULL
+    unit_draft<-if(is.function(state$unit_overview_collect))state$unit_overview_collect() else NULL
+    category_draft<-if("categories"%in%families&&is.function(state$category_collect))state$category_collect() else NULL
     ts<-tables()
     for(i in seq_along(ts))if("dates"%in%families&&ts[[i]]$status=="complete"&&
       !identical(input[[paste0("info_structure_",i)]],"none")&&date_mapping_ui_conflict(ctx$config,ts[[i]]$table_id))
@@ -271,9 +340,13 @@ workspace_date_information <- function(input,output,session,repo,current_context
     saved_date_tables<-vapply(Filter(function(m)!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings),
       function(m)m$table$table_id,character(1))
     save_dates<-length(declarations)>0L||any(saved_date_tables%in%replacement_tables)
+    if(!save_dates){unit_cfg<-ctx$config;unit_cfg$metadata<-metadata
+      metadata<-unit_overview_draft_metadata(repo,unit_cfg,unit_draft,workspace_actor(input))
+      category_cfg<-ctx$config;category_cfg$metadata<-metadata
+      metadata<-category_draft_metadata(repo,category_cfg,category_draft,workspace_actor(input))}
     saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,workspace_actor(input),
-      replace_table_ids=replacement_tables,geographic_draft=geography,user_duplicate_draft=user_duplicates) else ctx$config
-    if(!save_dates&&(length(geography$replace_table_ids)||!is.null(user_duplicates)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
+      replace_table_ids=replacement_tables,geographic_draft=geography,user_duplicate_draft=user_duplicates,unit_draft=unit_draft,category_draft=category_draft) else ctx$config
+    if(!save_dates&&(length(geography$replace_table_ids)||!is.null(user_duplicates)||!is.null(unit_draft)||!is.null(category_draft)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
       metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=workspace_actor(input),
       expected_workspace_revision=ctx$workspace_revision)
     op<-submit_validation_run(repo,ctx$version_id,saved$config_id,workspace_actor(input),local$submission_id,

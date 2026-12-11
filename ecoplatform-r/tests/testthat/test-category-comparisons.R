@@ -1,0 +1,78 @@
+test_that("common spellings become comparison evidence rather than symmetric findings", {
+  values<-c(rep("Copepodite stage III",3),"Copepodite stage  III",
+    rep("Copepodite stage V",4),"copepodite stage V",rep("Juvenile",3),"Juvenile stage")
+  p<-profile_categories(values,consistency=c("case","whitespace","similar_labels"))
+  flagged<-Filter(function(r)length(r$diagnostics)>0L,p$inventory)
+  expect_equal(length(flagged),3)
+  expect_equal(vapply(flagged,`[[`,character(1),"original_value"),
+    c("Copepodite stage  III","copepodite stage V","Juvenile stage"))
+  expect_equal(vapply(flagged,function(r)r$comparison_values[[1]]$value,character(1)),
+    c("Copepodite stage III","Copepodite stage V","Juvenile"))
+  expect_equal(vapply(flagged,function(r)r$comparison_values[[1]]$count,numeric(1)),c(3,4,3))
+  expect_equal(p$diagnostic_counts$whitespace_variant,1)
+  expect_equal(p$diagnostic_counts$case_variant,1)
+  expect_equal(p$counts$not_assessed,length(values))
+  expect_equal(sum(vapply(p$inventory,`[[`,numeric(1),"count")),length(values))
+})
+
+test_that("ties, malformed majorities and dictionary members are not silently reclassified", {
+  tied<-profile_categories(c("Adult","adult"))
+  expect_true(all(vapply(tied$inventory,function(r)length(r$diagnostics)>0L,logical(1))))
+  expect_true(all(vapply(tied$inventory,function(r)r$comparison_basis=="ambiguous_observed",logical(1))))
+  dirty<-profile_categories(c(rep(" Adult ",4),"Adult"))
+  expect_true("whitespace_variant"%in%unlist(dirty$inventory[[1]]$diagnostics))
+  expect_length(dirty$inventory[[2]]$diagnostics,0)
+  expect_equal(dirty$inventory[[1]]$comparison_values[[1]]$value,"Adult")
+  empty<-profile_categories(c("",""," "))
+  expect_equal(category_record_label(empty$inventory[[1]]),"Empty value")
+  expect_false(empty$inventory[[1]]$comparison_only)
+  d<-new_category_dictionary("Adult","protocol")
+  p<-profile_categories(c(rep("adult",4),"Adult"),d)
+  expect_equal(p$inventory[[1]]$classification,"case_variant")
+  expect_equal(p$inventory[[1]]$comparison_values[[1]]$value,"Adult")
+  expect_equal(p$inventory[[2]]$classification,"allowed")
+  expect_length(p$inventory[[2]]$diagnostics,0)
+  expect_length(profile_categories(c("Adult","adult"),consistency=character())$inventory[[1]]$diagnostics,0)
+})
+
+test_that("representative selection considers the whole group while comparison examples stay bounded", {
+  variants<-paste0("Copepodite",strrep(" ",seq_len(30)),"stage III")
+  values<-c(variants,rep("copepodite stage III",50))
+  p<-profile_categories(values)
+  dominant<-utils::tail(p$inventory,1)[[1]]
+  expect_length(dominant$diagnostics,0)
+  expect_true(dominant$comparison_only)
+  expect_equal(p$inventory[[2]]$comparison_values[[1]]$value,"copepodite stage III")
+  expect_true(all(vapply(p$inventory,function(r)length(r$comparison_values)<=5L,logical(1))))
+})
+
+test_that("an empty categorical column keeps an empty inventory without comparison errors", {
+  expect_error(p<-profile_categories(character()),NA)
+  expect_equal(p$assessed_rows,0)
+  expect_length(p$inventory,0)
+})
+
+test_that("three saved findings render comparisons with counts and survive repository reopening", {
+  x<-unit_fixture("lifeStage\nCopepodite stage III\nCopepodite stage III\nCopepodite stage  III\nCopepodite stage V\nCopepodite stage V\ncopepodite stage V\nJuvenile\nJuvenile\nJuvenile stage\n")
+  cfg<-save_category_information(x$repo,x$f$v$version_id,list(new_category_mapping(x$table,0,
+    consistency=c("case","whitespace","similar_labels"))),1,"tester")
+  op<-submit_validation_run(x$repo,x$f$v$version_id,cfg$config_id,"tester","three-findings",families="categories")
+  expect_equal(execute_validation_run(x$repo$root,op$operation_id,"worker")$status,"completed")
+  summary<-get_validation_summary(x$repo,op$operation_id)
+  issues<-query_results_issues(x$repo,op$operation_id,"categories")
+  expect_equal(issues$total,3)
+  expect_equal(summary$mappings[[1]]$summary$detected_findings,3)
+  expect_equal(summary$mappings[[1]]$summary$saved_inventory,6)
+  expect_equal(sum(vapply(issues$records,function(e)e$record$affected_rows,numeric(1))),3)
+  html<-as.character(results_issue_table(issues$records,get_validation_run(x$repo,op$operation_id),summary))
+  expect_equal(length(gregexpr('class="issue-comparison"',html,fixed=TRUE)[[1]]),3)
+  expect_match(html,"Comparison value")
+  expect_match(html,"2 occurrences")
+  expect_match(html,"Flagged value and comparison")
+  expect_equal(sum(vapply(issues$records,function(e)e$severity=="warning",logical(1))),2)
+  expect_equal(sum(vapply(issues$records,function(e)e$severity=="information",logical(1))),1)
+  close_repository(x$repo)
+  repo<-open_repository(x$repo$root);on.exit(close_repository(repo),add=TRUE)
+  expect_equal(query_results_issues(repo,op$operation_id,"categories")$records,issues$records)
+  expect_true(verify_input(repo,x$f$v$version_id)$ok)
+})

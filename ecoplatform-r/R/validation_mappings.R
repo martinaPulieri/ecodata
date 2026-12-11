@@ -49,11 +49,13 @@ column_contract <- function(table, position) {
 #' @param date_order_evidence Required explanation when an order is documented.
 #' @param declared_pattern Optional supported date-pattern ID. When supplied,
 #'   recognition compares only this exact declared format; NULL retains legacy recognition.
+#' @param century_policy Optional explicit list: mode unspecified, fixed with century
+#'   (a multiple of 100), or cutoff with cutoff (0 through 98). NULL is unspecified.
 #' @return Mapping with original headers, positions and provenance. It is not
 #'   evidence that the source exists or that a value is a valid calendar date.
 #' @export
 new_date_mapping <- function(table, mapping_id, date_role, columns, source,
-  actor_id, evidence, confirmed = FALSE, date_order = NULL, date_order_evidence = "", declared_pattern = NULL) {
+  actor_id, evidence, confirmed = FALSE, date_order = NULL, date_order_evidence = "", declared_pattern = NULL, century_policy = NULL) {
   validate_table_contract(table)
   scalar_text(mapping_id, "mapping_id"); scalar_text(date_role, "date_role")
   scalar_text(actor_id, "actor_id"); scalar_text(evidence, "mapping evidence")
@@ -80,13 +82,19 @@ new_date_mapping <- function(table, mapping_id, date_role, columns, source,
       stop("Declared date format does not match the selected column structure")
     result$declared_pattern <- declared_pattern
   }
+  century_policy<-validate_century_policy(century_policy)
+  if(!is.null(century_policy)) {
+    if(is.null(declared_pattern)||!date_pattern_has_short_year(patterns[[declared_pattern]]))
+      stop("A century policy requires a declared two-digit year format")
+    result$century_policy<-century_policy
+  }
   contract_copy(result)
 }
 
 validate_date_mapping <- function(mapping) {
   positions <- vapply(mapping$columns, function(x) x$position, numeric(1))
   rebuilt <- new_date_mapping(mapping$table, mapping$mapping_id, mapping$date_role, positions,
-    mapping$source, mapping$actor_id, mapping$evidence, mapping$confirmed, mapping$date_order, mapping$date_order_evidence, mapping$declared_pattern)
+    mapping$source, mapping$actor_id, mapping$evidence, mapping$confirmed, mapping$date_order, mapping$date_order_evidence, mapping$declared_pattern,mapping$century_policy)
   if (!contract_equal(mapping, rebuilt)) stop("Invalid date mapping or original table headers")
   invisible(mapping)
 }

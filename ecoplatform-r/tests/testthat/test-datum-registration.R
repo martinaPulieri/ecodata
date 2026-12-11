@@ -60,7 +60,7 @@ test_that("one Run action registers geographic drafts without evidence fields or
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="geography");date_information$poll();session$flushReact()
+      session$setInputs(validation_families="geography");session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
       tid<-date_information$local$request$preparation$tables[[1]]$table_id
       session$setInputs(geo_table=tid)
       prefix<-geography_information$prefix(tid)

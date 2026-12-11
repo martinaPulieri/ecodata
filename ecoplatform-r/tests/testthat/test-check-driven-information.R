@@ -8,7 +8,7 @@ test_that("an unopened workspace with no selected checks remains idle without a 
   })
 })
 
-test_that("Next navigates without starting missing-information work", {
+test_that("Next with no selected checks does not start missing-information work", {
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,lat,lon\n2020-03-15,41,12\n'))
   starts<-0L
   testthat::with_mocked_bindings({
@@ -46,8 +46,9 @@ test_that("a finished no-save run can be followed by different selected checks w
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
-      session$setInputs(form_context=current_context()$token,validation_families="structure")
+      session$setInputs(form_context=current_context()$token,validation_families="structure",inspect=1)
       date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
+      session$setInputs(date_next=list(token=current_context()$token))
       click<-list(token=current_context()$token,request_id=date_information$local$request_id)
       session$setInputs(date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),1L)
@@ -99,6 +100,7 @@ test_that("check selection prepares once, caches compatible fields and scopes ad
       session$setInputs(date_next=list(token=current_context()$token))
       expect_length(launches,0L)
       session$setInputs(validation_families="geography")
+      session$setInputs(date_next=list(token=current_context()$token))
       date_information$poll();session$flushReact()
       expect_length(launches,1L);expect_setequal(unlist(launches[[1]]),"geography")
       expect_null(date_information$local$request$date_fields)
@@ -153,6 +155,7 @@ test_that("rapid selection changes discard obsolete workers and incomplete revie
       session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
       session$setInputs(form_context=current_context()$token,inspect=1)
       session$setInputs(validation_families="geography")
+      session$setInputs(date_next=list(token=current_context()$token))
       click<-list(token=current_context()$token,request_id=date_information$local$request_id)
       session$setInputs(date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),0L)

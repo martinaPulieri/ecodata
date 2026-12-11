@@ -15,7 +15,8 @@ new_date_mapping(
   confirmed = FALSE,
   date_order = NULL,
   date_order_evidence = "",
-  declared_pattern = NULL
+  declared_pattern = NULL,
+  century_policy = NULL
 )
 }
 \arguments{
@@ -43,6 +44,9 @@ be confirmed; construct a user mapping after explicit confirmation.}
 
 \item{declared_pattern}{Optional supported date-pattern ID. When supplied,
 recognition compares only this exact declared format; NULL retains legacy recognition.}
+
+\item{century_policy}{Optional explicit list: mode unspecified, fixed with century
+(a multiple of 100), or cutoff with cutoff (0 through 98). NULL is unspecified.}
 }
 \value{
 Mapping with original headers, positions and provenance. It is not

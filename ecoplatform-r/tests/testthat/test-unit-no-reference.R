@@ -1,0 +1,37 @@
+test_that("declared unit sources save and resolve without supporting notes", {
+  x<-unit_fixture("a_mm,b_g,c_ratio\n1,2,3\n")
+  sources<-list(list(kind="manual",expression="cm"),list(kind="metadata",expression="g"),list(kind="dimensionless"))
+  maps<-lapply(seq_along(sources),function(i){
+    expect_true(unit_source_complete(sources[[i]]))
+    new_unit_source_mapping(x$table,i-1,sources[[i]],confirmation=unit_confirm())
+  })
+  cfg<-save_unit_information(x$repo,x$f$v$version_id,maps,1,"tester")
+  resolved<-resolve_unit_sources(x$table,unit_source_mappings(cfg))
+  expect_equal(resolved$records$status,c("available","available","dimensionless"))
+  expect_equal(resolved$records$unit_expression,c("cm","g",""))
+  op<-submit_validation_run(x$repo,x$f$v$version_id,cfg$config_id,"tester","units-without-notes",0L,families="units")
+  execute_validation_run(x$repo$root,op$operation_id,"unit-no-reference-worker")
+  counts<-get_validation_summary(x$repo,op$operation_id)$unit_counts
+  expect_equal(counts$listed,2)
+  expect_equal(counts$dimensionless,1)
+  expect_true(verify_input(x$repo,x$f$v$version_id)$ok)
+})
+
+test_that("overview removes the supporting-note editor and retains previously saved notes", {
+  x<-unit_fixture("a_mm\n1\n")
+  m<-new_unit_source_mapping(x$table,0,list(kind="manual",expression="cm",reference="Previously saved protocol"),confirmation=unit_confirm())
+  cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=cfg,token="no-reference",workspace_revision=0L))
+  shiny::testServer(unit_overview_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(enabled=TRUE,prepare=1)
+    expect_false(grepl("Reference / supporting evidence",output$overview$html,fixed=TRUE))
+    fields<-xml2::xml_attr(xml2::xml_find_all(xml2::read_html(output$overview$html),"//input"),"id")
+    expect_false(any(grepl("_reference$",fields)))
+    expect_equal(collect()$mappings[[1]]$source$reference,"Previously saved protocol")
+    p<-field_prefix(current_table(),0)
+    do.call(session$setInputs,stats::setNames(list("metadata","mm"),paste0(p,c("kind","metadata_expression"))))
+    draft<-collect()
+    expect_equal(draft$mappings[[1]]$source$expression,"mm")
+    expect_equal(draft$mappings[[1]]$source$kind,"metadata")
+  })
+})

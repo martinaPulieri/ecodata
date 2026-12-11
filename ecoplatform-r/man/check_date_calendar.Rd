@@ -8,7 +8,8 @@ check_date_calendar(
   original_values,
   declared_pattern = NULL,
   confirmed = FALSE,
-  pattern_version = "date-patterns-1.3"
+  pattern_version = "date-patterns-1.3",
+  century_policy = NULL
 )
 }
 \arguments{
@@ -21,6 +22,8 @@ or NULL when no format has been chosen. Unknown IDs are not assessed.}
 \item{confirmed}{Explicit scalar logical confirmation; defaults to FALSE.}
 
 \item{pattern_version}{Exact immutable date-pattern catalogue version.}
+
+\item{century_policy}{Optional explicit per-field policy; NULL means unspecified.}
 }
 \value{
 Plain assessment with separate format/calendar outcomes, precision,
@@ -30,8 +33,8 @@ Plain assessment with separate format/calendar outcomes, precision,
 \description{
 Steps 2 and 3 of CAL-1.0: a pure calendar checker, independent of Shiny, repository
 writes and existing lexical-only runners. Missing/incomplete values, unconfirmed
-formats and mismatches never receive a calendar verdict. Two-digit years are
-not fully assessable. Month/year and year-only assessments check only supplied
+formats and mismatches never receive a calendar verdict. Two-digit years without
+an explicit century policy are not fully assessable. Month/year and year-only assessments check only supplied
 components and retain their precision; no missing month or day is inferred.
 Supported timestamp/interval checks cover calendar-date components only.
 }

@@ -28,6 +28,12 @@ test_that("dropdown headers and original example values remain escaped", {
     date_information$local$request<-request;date_information$local$status<-"ready";session$flushReact()
     session$setInputs(validation_families="dates")
     doc<-xml2::read_html(output$date_information_fields$html)
+    # The form includes its bundled control-state script, never source content.
+    scripts<-xml2::xml_find_all(doc,"//script[not(@type='application/json')]")
+    expect_length(scripts,1)
+    expect_identical(trimws(xml2::xml_text(scripts)),trimws(paste(readLines(
+      system.file("www","date-controls.js",package="ecodata",mustWork=TRUE),warn=FALSE),collapse="\n")))
+    xml2::xml_remove(scripts)
     expect_length(xml2::xml_find_all(doc,"//script[not(@type='application/json')]|//img"),0)
     expect_match(xml2::xml_text(doc),"<script>date</script>",fixed=TRUE)
     session$setInputs(info_structure_1="single",info_fields_1="0")

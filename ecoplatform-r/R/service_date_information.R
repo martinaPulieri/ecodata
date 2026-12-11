@@ -29,7 +29,7 @@ prepare_date_information <- function(repo,version_id,config_id,expected_workspac
 }
 
 # Guided Run saves selected columns/formats; legacy confirmation events are optional.
-save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL,confirmations=NULL,scientific_draft=NULL,user_duplicate_draft=NULL) {
+save_date_declarations <- function(repo,request,declarations,actor_id,replace_table_ids=NULL,geographic_draft=NULL,confirmations=NULL,scientific_draft=NULL,user_duplicate_draft=NULL,unit_draft=NULL,category_draft=NULL) {
   cfg<-clarification_context(repo,request)
   scalar_text(actor_id,"actor_id")
   if(!is.list(declarations)||(!length(declarations)&&!length(replace_table_ids)))stop("Select date fields or explicitly specify tables to clear")
@@ -58,7 +58,7 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
     if(is.list(columns))columns<-unlist(columns,use.names=TRUE)
     new_date_mapping(table$schema,paste0("declared-date:",table$table_id,":",paste(columns,collapse="-")),
       "date_field",columns,"user",actor_id,"Date field and format selected in Validation",
-      TRUE,declared_pattern=d$pattern_id)
+      TRUE,declared_pattern=d$pattern_id,century_policy=d$century_policy)
   })
   ids<-vapply(mappings,`[[`,character(1),"mapping_id")
   if(anyDuplicated(ids))stop("A date field cannot be declared twice")
@@ -80,6 +80,10 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
   metadata<-scientific_duplicate_draft_metadata(scientific_cfg,scientific_draft,actor_id)
   duplicate_cfg<-cfg;duplicate_cfg$metadata<-metadata
   metadata<-user_duplicate_draft_metadata(duplicate_cfg,user_duplicate_draft,actor_id)
+  unit_cfg<-cfg;unit_cfg$metadata<-metadata
+  metadata<-unit_overview_draft_metadata(repo,unit_cfg,unit_draft,actor_id)
+  category_cfg<-cfg;category_cfg$metadata<-metadata
+  metadata<-category_draft_metadata(repo,category_cfg,category_draft,actor_id)
   metadata$date_format_selection<-date_selection_snapshot(cfg$metadata$date_format_selection,retained,mappings,receipts)
   save_configuration(repo,cfg$version_id,parsers=cfg$parsers,metadata=metadata,schema=cfg$schema,
     expected_revision=cfg$revision,actor_id=actor_id,validation_spec=spec,

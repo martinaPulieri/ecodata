@@ -1,0 +1,23 @@
+{
+  "version": "3.5.4",
+  "source_url": "https://qudt.org/3.5.4/vocab/unit",
+  "source_sha256": "53f1f1a1a3760c5ad03d33d56666268fc9030c3a11df4aa32f7ace2076f6cce9",
+  "catalogue_sha256": "d56e6b733dfc594087cad06b40048c0e9fbcb0cfc07be033850ea48317b18a0e",
+  "units": 2945,
+  "terms": 21212,
+  "attribution": "Derived from QUDT.org. Projection of unit identifiers, symbols, labels and deprecation metadata; not the complete ontology.",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "builder": "tools/build-qudt-catalogue.py",
+  "parser": "rdflib",
+  "fields": [
+    "uri",
+    "symbol",
+    "altSymbol",
+    "label",
+    "altLabel",
+    "deprecated",
+    "deprecatedInVersion",
+    "isReplacedBy"
+  ]
+}

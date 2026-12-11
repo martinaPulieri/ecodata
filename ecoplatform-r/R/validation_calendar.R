@@ -1,5 +1,5 @@
 # CAL-1.0 core. Only matched supplied components reach integer arithmetic.
-# No Date/POSIXct coercion, source correction, century inference or date assembly.
+# No Date/POSIXct coercion or source correction; centuries require explicit policy.
 calendar_range_issues <- function(components) {
   bounds<-list(year=c(1L,9999L),month=c(1L,12L),day=c(1L,31L))
   messages<-list(year="Year must be between 0001 and 9999.",
@@ -61,8 +61,8 @@ calendar_single_components <- function(value,pattern) {
 #'
 #' Steps 2 and 3 of CAL-1.0: a pure calendar checker, independent of Shiny, repository
 #' writes and existing lexical-only runners. Missing/incomplete values, unconfirmed
-#' formats and mismatches never receive a calendar verdict. Two-digit years are
-#' not fully assessable. Month/year and year-only assessments check only supplied
+#' formats and mismatches never receive a calendar verdict. Two-digit years without
+#' an explicit century policy are not fully assessable. Month/year and year-only assessments check only supplied
 #' components and retain their precision; no missing month or day is inferred.
 #' Supported timestamp/interval checks cover calendar-date components only.
 #' @param original_values Named decoded character values: value, day/month/year,
@@ -71,19 +71,21 @@ calendar_single_components <- function(value,pattern) {
 #'   or NULL when no format has been chosen. Unknown IDs are not assessed.
 #' @param confirmed Explicit scalar logical confirmation; defaults to FALSE.
 #' @param pattern_version Exact immutable date-pattern catalogue version.
+#' @param century_policy Optional explicit per-field policy; NULL means unspecified.
 #' @return Plain assessment with separate format/calendar outcomes, precision,
 #'   scope, explanations, temporary numeric components and original strings.
 #'   This core does not enable calendar checks in existing app runs or saved results.
 #' @export
 check_date_calendar <- function(original_values,declared_pattern=NULL,confirmed=FALSE,
-  pattern_version="date-patterns-1.3") {
+  pattern_version="date-patterns-1.3",century_policy=NULL) {
   catalogue<-date_patterns(pattern_version)
-  calendar_date_from_catalogue(original_values,declared_pattern,confirmed,catalogue)
+  calendar_date_from_catalogue(original_values,declared_pattern,confirmed,catalogue,century_policy)
 }
 
 # Future run integration can reuse one verified catalogue per mapping, rather
 # than rereading immutable definitions for every source row.
-calendar_date_from_catalogue <- function(original_values,declared_pattern,confirmed,catalogue) {
+calendar_date_from_catalogue <- function(original_values,declared_pattern,confirmed,catalogue,century_policy=NULL) {
+  century_policy<-validate_century_policy(century_policy)
   if(!(is.list(original_values)||is.character(original_values))||is.object(original_values))
     stop("Original values must be named decoded strings")
   values<-as.list(original_values);roles<-names(values)
@@ -95,6 +97,8 @@ calendar_date_from_catalogue <- function(original_values,declared_pattern,confir
   if(!is.null(declared_pattern))scalar_text(declared_pattern,"declared pattern")
   patterns<-catalogue$patterns
   pattern<-if(is.null(declared_pattern))NULL else patterns[[declared_pattern]]
+  if(!is.null(century_policy)&&!is.null(pattern)&&!date_pattern_has_short_year(pattern))
+    stop("A century policy requires a declared two-digit year format")
   split<-!setequal(roles,"value")
   precision<-if(!is.null(pattern)) {
     if(identical(pattern$kind,"partial"))if(identical(pattern$format,"YYYY"))"year" else "month" else
@@ -103,8 +107,8 @@ calendar_date_from_catalogue <- function(original_values,declared_pattern,confir
   } else NULL
   scope<-if(is.null(pattern))NULL else if(precision%in%c("year","month"))"partial_date" else
     switch(pattern$kind,timestamp="timestamp_date",interval="interval_dates","date")
-  base<-list(contract_version="calendar-date-assessment-0.1",engine_version="calendar-dates-core-0.2",
-    policy_version="CAL-1.0",calendar_system="proleptic_gregorian",
+  base<-list(contract_version="calendar-date-assessment-0.2",engine_version="calendar-dates-core-0.3",
+    policy_version="CAL-1.1",calendar_system="proleptic_gregorian",century_policy=century_policy,year_resolution=NULL,
     pattern_catalogue_version=catalogue$catalogue_version,declared_pattern=declared_pattern,
     confirmed=confirmed,pattern=pattern,original_values=values,precision=precision,scope=scope,
     components=NULL,days_in_month=NULL,issues=list(),endpoints=NULL,
@@ -133,7 +137,8 @@ calendar_date_from_catalogue <- function(original_values,declared_pattern,confir
     explanation="The declared format is not in the selected pattern catalogue."))
   if(!date_pattern_match(values,pattern))return(finish("mismatch",classification="format_mismatch",
     reason="format_mismatch",explanation="The original values do not match the exact confirmed format."))
-  if(!is.null(pattern$widths$year)&&identical(as.numeric(unlist(pattern$widths$year)),2))
+  short_year<-date_pattern_has_short_year(pattern)
+  if(short_year&&(is.null(century_policy)||century_policy$mode=="unspecified"))
     return(finish("matched","not_fully_assessable","not_fully_assessable","century_unspecified",
       "Two-digit years require an approved century policy; no century was inferred."))
   if(precision%in%c("year","month")) {
@@ -174,7 +179,19 @@ calendar_date_from_catalogue <- function(original_values,declared_pattern,confir
         return(finish("matched",reason="unsupported_format",explanation="Timestamp date definition is unsupported."))
       calendar_single_components(substr(values$value,1L,10L),date_pattern)
     } else calendar_single_components(values$value,pattern)
+  resolution<-NULL
+  if(short_year) {
+    resolution<-resolve_calendar_year(components$year,century_policy)
+    components$year<-sprintf("%04d",resolution$interpreted_year)
+  }
   assessment<-calendar_full_date_assessment(components)
+  if(!is.null(resolution)) {
+    assessment$components$year$original<-resolution$original_year
+    base$year_resolution<-resolution
+    assessment$explanation<-paste(assessment$explanation,
+      sprintf("Year %s was assessed as %04d (%s). Original value preserved.",
+        resolution$original_year,resolution$interpreted_year,century_policy_label(century_policy)))
+  }
   valid<-assessment$calendar_status=="valid"
   finish("matched",assessment$calendar_status,
     if(!valid)"impossible_date" else if(identical(scope,"timestamp_date"))"valid_date_component" else "valid_date",

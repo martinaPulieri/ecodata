@@ -2,7 +2,7 @@
 workspace_calendar_results<-function(input,output,session,repo,local) {
   ns<-session$ns;details<-NULL
   bind<-function(selected) {
-    summary<-shiny::reactive({run<-selected();local$active_run;get_validation_summary(repo,run$operation_id)})
+    summary<-shiny::reactive({run<-selected();get_validation_summary(repo,run$operation_id)})
     details<<-shiny::reactive({
       s<-summary();labels<-s$calendar_rules$snapshot$classifications
       filter<-input$calendar_filter;if(is.null(filter)||!filter%in%names(labels))filter<-NULL
@@ -36,6 +36,7 @@ workspace_calendar_results<-function(input,output,session,repo,local) {
       page<-suppressWarnings(as.integer(shiny::isolate(input$calendar_page)))
       if(length(page)!=1L||is.na(page)||page<1L)page<-1L
       shiny::tagList(heading,
+        shiny::tags$details(shiny::tags$summary("Calendar summary & policy"),
         shiny::p(paste("Saved with revision",run$frozen$configuration$revision,"and its exact source snapshot. Available after reload or restart.")),
         shiny::p(paste("Calendar policy:",s$calendar_rules$snapshot$policy_version,"—",s$calendar_rules$version,
           "— Engine:",s$calendar_rules$snapshot$engine_version)),
@@ -43,16 +44,17 @@ workspace_calendar_results<-function(input,output,session,repo,local) {
         if(any(vapply(mappings,function(m)!identical(m$status,"completed"),logical(1))))
           shiny::div(class="alert alert-warning","Some calendar fields could not be fully assessed. Review saved coverage and classifications."),
         shiny::tags$table(class="table table-sm",shiny::tags$tbody(lapply(names(labels),function(k)
-          shiny::tags$tr(shiny::tags$th(labels[[k]]),shiny::tags$td(s$calendar_counts[[k]]))))),
-        shiny::div(class="parser-grid",
-          shiny::selectInput(ns("calendar_filter"),"Calendar classification",c("All classifications"="",stats::setNames(names(labels),unlist(labels))),selected=filter,selectize=FALSE),
-          shiny::selectInput(ns("calendar_page_size"),"Calendar rows per page",c(25,50,100),selected=size),
-          shiny::numericInput(ns("calendar_page"),"Calendar page",value=page,min=1,step=1)),
-        shiny::uiOutput(ns("calendar_saved_page_info")),
-        shiny::div(class="table-scroll",shiny::tableOutput(ns("calendar_saved_details"))))
+          shiny::tags$tr(shiny::tags$th(labels[[k]]),shiny::tags$td(s$calendar_counts[[k]])))))),
+        shiny::tags$details(shiny::tags$summary("Full calendar record table"),
+          shiny::div(class="table-scroll",shiny::tableOutput(ns("calendar_saved_details"))),
+          shiny::div(class="results-pagination-footer",
+            shiny::uiOutput(ns("calendar_saved_page_info")),
+            shiny::div(class="results-record-controls",
+              shiny::selectInput(ns("calendar_page_size"),"Calendar rows per page",c(25,50,100),selected=size),
+              shiny::numericInput(ns("calendar_page"),"Calendar page",value=page,min=1,step=1)))))
     })
     output$calendar_saved_page_info<-shiny::renderUI({d<-details();shiny::p(paste(d$total,"saved calendar records matching this view. Page",d$page,"of",max(1,ceiling(d$total/d$page_size))))})
-    output$calendar_saved_details<-shiny::renderTable({
+    calendar_rows<-shiny::reactive({
       d<-details();s<-summary()
       if(!length(d$records))return(data.frame(Information="No saved calendar records on this page. See saved coverage."))
       format_labels<-c(matched="Matched",mismatch="Format mismatch",missing="Missing",incomplete="Incomplete",not_assessed="Not assessed")
@@ -64,11 +66,15 @@ workspace_calendar_results<-function(input,output,session,repo,local) {
         data.frame(Table=name,Row=r$row_number,
           Fields=paste(vapply(r$mapping$columns,function(c)paste0(c$original_header," [",c$position,"]"),character(1)),collapse="; "),
           Original=json_text(r$original_values),"Confirmed format"=if(is.null(a$pattern))"Not confirmed" else a$pattern$format,
+          "Century policy"=century_policy_label(r$mapping$century_policy),
+          "Interpreted year"=if(is.null(a$year_resolution))"" else as.character(a$year_resolution$interpreted_year),
           "Format result"=unname(format_labels[a$format_status]),"Calendar result"=unname(calendar_labels[a$calendar_status]),
           Precision=if(is.null(a$precision))"Unspecified" else a$precision,Classification=s$calendar_rules$snapshot$classifications[[r$status]],
           Explanation=a$explanation,check.names=FALSE)
       }))
-    },striped=TRUE,rownames=FALSE,spacing="s")
+    })
+    output$calendar_saved_details<-shiny::renderTable(calendar_rows(),striped=TRUE,rownames=FALSE,spacing="s")
+    output$calendar_saved_records<-shiny::renderUI(results_record_cards(calendar_rows()))
   }
   list(bind=bind,details=function()details())
 }

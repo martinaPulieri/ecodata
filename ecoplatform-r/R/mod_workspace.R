@@ -182,16 +182,12 @@ workspace_server <- function(id, repo) {
       if (!is.null(state$notice)) shiny::div(class = paste0("alert alert-", state$notice_kind), role = "status", state$notice)
     })
     output$resource_summary <- shiny::renderUI({
-      if (!nrow(lifecycle$selected())) return(workspace_empty("No file selected", "Upload local files or select a registered file."))
-      if (is.null(selected_version()) || !nzchar(selected_version()) || is.null(input$resource) || !nzchar(input$resource)) return(workspace_empty("Start with your files", "Upload one or more files or select a registered version."))
+      if (!nrow(lifecycle$selected()) || is.null(selected_version()) || !nzchar(selected_version()) ||
+          is.null(input$resource) || !nzchar(input$resource)) return(shiny::h2("Reading configuration"))
       x <- get_input(repo, selected_version())$resources
       x <- x[x$resource_id == input$resource, , drop = FALSE]
       shiny::req(nrow(x) == 1L)
-      shiny::tagList(shiny::div(class = "file-title", shiny::span(class = "file-icon", shiny::icon("file-lines")),
-        shiny::div(shiny::div(class = "file-name", x$original_name), shiny::div(class = "meta-line", paste(format(x$size_bytes, big.mark = " ", scientific = FALSE), "bytes - Registered original copy")))),
-        shiny::span(class = "pill", paste("Acquisition:", x$acquisition_status)), shiny::span(class = "pill", "Original values preserved"),
-        shiny::tags$details(class = "context-details", shiny::tags$summary("Identifiers and SHA-256 fingerprint"),
-          shiny::p(shiny::tags$code(x$resource_id)), shiny::p(shiny::tags$code(x$sha256))))
+      shiny::h2(paste("Reading configuration for", x$original_name))
     })
     output$parser_form <- shiny::renderUI({
       lifecycle$configurations()
@@ -242,19 +238,17 @@ workspace_server <- function(id, repo) {
       matches[[1]]
     })
     output$preview_summary <- shiny::renderUI({
-      if (is.null(state$inspection)) return(workspace_empty("Preview", "Save the reading configuration to display a preview here."))
+      if (is.null(state$inspection)) return(NULL)
       x <- selected_preview()
+      if (identical(x$status, "ready")) return(NULL)
       cfg <- get_configuration(repo, state$inspection$config_id)
-      shiny::tagList(shiny::h2("Data as read"), shiny::span(class = "pill", paste("Revision", cfg$revision)),
-        shiny::p(class = "muted", "Up to 20 rows per table. No numeric or date conversions."),
-        if (x$status != "ready") shiny::div(class = "alert alert-warning", x$diagnostic),
+      shiny::tagList(shiny::div(class = "alert alert-warning", x$diagnostic),
         if(length(x$table_outcomes))shiny::tags$table(class="table table-sm",shiny::tags$thead(shiny::tags$tr(
           lapply(c("Table","Reading status","Explanation"),shiny::tags$th))),
           shiny::tags$tbody(lapply(x$table_outcomes,function(t)shiny::tags$tr(lapply(list(t$member,t$status,t$reason),shiny::tags$td))))),
         if(x$status!="ready"&&is_standalone_table(current_context()$resource$original_name))
           shiny::div(class="alert alert-info",parser_settings_label(cfg$parsers[[input$resource]]),
-            shiny::p("Review Encoding first for decoding errors; review Delimiter and Text quoting for field-count or quote errors. Then save and generate the preview again. Original data is unchanged.")),
-        shiny::tags$details(class = "context-details", shiny::tags$summary("Preview context"), shiny::p(shiny::tags$code(state$inspection$config_id)), shiny::p(shiny::tags$code(state$inspection_operation))))
+            shiny::p("Review Encoding first for decoding errors; review Delimiter and Text quoting for field-count or quote errors. Then save and generate the preview again. Original data is unchanged.")))
     })
     output$table_selector <- shiny::renderUI({
       x <- selected_preview()
@@ -265,7 +259,7 @@ workspace_server <- function(id, repo) {
       shiny::req(length(x$tables) > 0L)
       index <- suppressWarnings(as.integer(input$table))
       if (length(index) != 1L || is.na(index) || index < 1L || index > length(x$tables)) index <- 1L
-      x$tables[[index]]$preview
+      utils::head(x$tables[[index]]$preview, 10L)
     }, striped = TRUE, bordered = FALSE, spacing = "s", rownames = FALSE)
     shiny::observe({
       state$history_tick
@@ -304,6 +298,19 @@ workspace_server <- function(id, repo) {
       check_form,state,refresh_configs,tell,attempt,shiny::reactive(date_information$local$request))
     duplicate_information <- workspace_user_duplicates(input,output,session,repo,current_context,
       shiny::reactive(date_information$local$request),state)
+    unit_information <- unit_overview_server("units",repo,current_context,check_form,
+      enabled=shiny::reactive("units"%in%input$validation_families),
+      preparation=shiny::reactive({
+        if(date_information$local$status!="ready")return(NULL)
+        date_information$local$request$preparation
+      }))
+    state$unit_overview_ready<-unit_information$ready
+    state$unit_overview_preparation<-unit_information$preparation
+    state$unit_overview_collect<-function()unit_information$collect(workspace_actor(input))
+    category_information <- category_information_server("categories",repo,current_context,check_form,
+      prepared_request=shiny::reactive(date_information$local$request),
+      enabled=shiny::reactive("categories"%in%input$validation_families))
+    state$category_collect<-category_information$collect
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)
   })
 }

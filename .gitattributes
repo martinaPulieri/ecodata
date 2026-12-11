@@ -1,0 +1,2 @@
+# The catalogue checksum is computed from its original LF bytes.
+ecoplatform-r/inst/qudt/*.json text eol=lf

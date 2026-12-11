@@ -109,7 +109,7 @@ workspace_validation <- function(input,output,session,repo,current_context,state
     data.frame(Check=validation_family_label(p$family),State=validation_status_label(p$status),Detail=p$message)
   },striped=TRUE,rownames=FALSE)
   results<-workspace_validation_results(input,output,session,repo,current_context,local,calendar)
-  list(local=local,refresh=refresh,details=results$details,summary=results$summary,calendar=calendar)
+  list(local=local,refresh=refresh,details=results$details,summary=results$summary,issues=results$issues,calendar=calendar)
 }
 
 # Unknown duration: show real activity/stages rather than a fabricated percentage.
@@ -137,6 +137,6 @@ validation_status_label<-function(x) {
   result<-unname(labels[x]); result[is.na(result)]<-x[is.na(result)];result
 }
 validation_family_label<-function(x) {
-  labels<-c(linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",structure="Text structure",duplicates="Duplicate check",scientific_duplicates="Duplicate check: scientific candidates (legacy)",run="Run")
+  labels<-c(categories="Categorical columns",units="Units - QUDT",linkage="Occurrence\u2013measurement linkage",dates="Date patterns",calendar="Calendar validity",geography="Coordinates and geography",structure="Text structure",duplicates="Duplicate check",scientific_duplicates="Duplicate check: scientific candidates (legacy)",run="Run")
   result<-unname(labels[x]);result[is.na(result)]<-x[is.na(result)];result
 }

@@ -104,7 +104,7 @@ test_that("partial assessment is consistent across existing lexical catalogue ve
     out<-check_date_calendar(list(value="2020-02"),"year-month",TRUE,version)
     expect_equal(out$calendar_status,"valid")
     expect_equal(out$pattern_catalogue_version,version)
-    expect_equal(out$engine_version,"calendar-dates-core-0.2")
+    expect_equal(out$engine_version,"calendar-dates-core-0.3")
   }
   expect_equal(check_date_calendar(list(month="2",year="2020"),"split-month-year",TRUE)$calendar_status,"valid")
   expect_equal(check_date_calendar(list(year="2020",month="02"),"split-month-year",TRUE)$components$month$original,"02")

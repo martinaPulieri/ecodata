@@ -16,7 +16,7 @@ test_that("ordinary Shiny Run saves calendar results and exposes separate SQL fi
       expect_match(output$calendar_saved_details,"Matched",fixed=TRUE)
       expect_match(output$calendar_saved_details,"Invalid",fixed=TRUE)
       expect_match(output$calendar_saved_details,"February 2020 has 29 days",fixed=TRUE)
-      expect_match(output$calendar_saved_panel$html,"CAL-1.0",fixed=TRUE)
+      expect_match(output$calendar_saved_panel$html,"CAL-1.1",fixed=TRUE)
       session$setInputs(calendar_filter="valid_date")
       expect_equal(validation$calendar$details()$total,1)
       expect_match(output$calendar_saved_details,"29/02/2020",fixed=TRUE)
@@ -61,7 +61,7 @@ test_that("guided Run uses the same managed calendar persistence", {
     shiny::testServer(workspace_server,args=list(repo=repo),{
       session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id,view="config")
       session$setInputs(form_context=current_context()$token,inspect=1)
-      session$setInputs(date_next=list(token=current_context()$token));session$setInputs(validation_families="dates");date_information$poll();session$flushReact()
+      session$setInputs(validation_families="dates");session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
       session$setInputs(info_structure_1="single",info_fields_1="0")
       do.call(session$setInputs,stats::setNames(list("dmy-slash"),date_information$format_id(1,0)))
       session$setInputs(validation_families="dates",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))

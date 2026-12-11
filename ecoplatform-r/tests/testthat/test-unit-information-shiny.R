@@ -1,0 +1,215 @@
+test_that("single-box unit review navigates without confirmation and preserves per-measurement drafts",{
+  x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
+    config=x$f$cfg,token="unit-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx()),after_save=function(saved)NULL),{
+    session$setInputs(prepare=1)
+    session$setInputs(table=x$table$table_id,values=c("0","1"))
+    session$setInputs(start=1)
+    expect_length(local$items,2)
+    expect_equal(local$index,1)
+    expect_equal(reviewed_count(),0)
+    expect_match(output$editor$html,"Temperature")
+    session$setInputs(next_measure=1)
+    expect_equal(local$index,2)
+    expect_equal(reviewed_count(),0)
+    p<-prefix(local$items[[2]])
+    do.call(session$setInputs,stats::setNames(list("mm"),paste0(p,"header_expression")))
+    session$setInputs(confirm=1)
+    expect_equal(reviewed_count(),1)
+    session$setInputs(previous_measure=1)
+    expect_equal(local$index,1)
+    session$setInputs(next_measure=2)
+    expect_equal(collect_item(local$items[[2]])$source$expression,"mm")
+    do.call(session$setInputs,stats::setNames(list("m"),paste0(p,"header_expression")))
+    expect_equal(reviewed_count(),0)
+    do.call(session$setInputs,stats::setNames(list("mm"),paste0(p,"header_expression")))
+    expect_equal(reviewed_count(),0)
+    session$setInputs(confirm=2)
+    session$setInputs(save=1)
+    saved<-get_configuration(x$repo,utils::tail(list_configurations(x$repo,x$f$v$version_id)$config_id,1))
+    expect_length(unit_source_mappings(saved),2)
+    expect_equal(unit_source_mappings(saved)[[1]]$confirmation$state,"suggested")
+    expect_equal(unit_source_mappings(saved)[[2]]$confirmation$state,"confirmed")
+    expect_equal(nrow(list_validation_runs(x$repo)),0)
+  })
+})
+
+test_that("long measurement groups share fields but keep scope and unknown review independent",{
+  x<-unit_fixture("measurementType,measurementValue,measurementUnit\ntemperature,18,°C\nlength,12,mm\ntemperature,19,°C\n")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
+    config=x$f$cfg,token="long-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="1",type_column="0")
+    session$setInputs(start=1)
+    expect_length(local$items,2)
+    expect_equal(local$items[[1]]$scope$type_value,"temperature")
+    expect_equal(local$items[[2]]$scope$type_value,"length")
+    p<-prefix(local$items[[1]])
+    do.call(session$setInputs,stats::setNames(list("unknown"),paste0(p,"kind")))
+    session$setInputs(confirm=1)
+    expect_equal(reviewed_count(),1)
+    expect_equal(collect_item(local$items[[1]])$source$kind,"unknown")
+    nextctx<-shiny::isolate(ctx());nextctx$token<-"changed-context";ctx(nextctx);session$flushReact()
+    expect_length(local$items,0)
+    expect_null(local$preparation)
+  })
+})
+
+test_that("reopening saved review restores reviewed progress and declarations",{
+  x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
+  saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
+    config=saved,token="saved-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="1");session$setInputs(start=1)
+    expect_equal(reviewed_count(),1)
+    expect_equal(collect_item(local$items[[1]])$source$expression,"mm")
+  })
+})
+
+test_that("additional declarations do not add measurements to navigation or progress",{
+  x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
+    config=x$f$cfg,token="declarations-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values=c("0","1"));session$setInputs(start=1)
+    session$setInputs(confirm=1);expect_equal(reviewed_count(),1)
+    session$setInputs(add_declaration=1)
+    expect_equal(length(measurement_ids()),2)
+    expect_equal(reviewed_count(),0)
+    expect_match(output$editor$html,"Measurement 1 of 2",fixed=TRUE)
+    session$setInputs(confirm=2)
+    expect_equal(reviewed_count(),1)
+    session$setInputs(next_measure=1)
+    expect_equal(current_item()$label,"bodyLength_mm")
+    session$setInputs(previous_measure=1)
+    expect_equal(current_item()$label,"Temperature (°C)")
+  })
+})
+
+test_that("updating a review list never reapproves edited inputs or drops additional drafts",{
+  x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
+  saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=saved,token="update-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="1");session$setInputs(start=1)
+    p<-prefix(local$items[[1]])
+    do.call(session$setInputs,stats::setNames(list("m"),paste0(p,"header_expression")))
+    expect_equal(reviewed_count(),0)
+    session$setInputs(start=2);expect_equal(reviewed_count(),0)
+    session$setInputs(add_declaration=1);session$setInputs(start=3)
+    expect_length(local$items,2)
+    expect_equal(collect_item(local$items[[1]])$source$expression,"m")
+  })
+})
+
+test_that("reviewing a subset preserves other saved fields and original reviewer evidence",{
+  x<-unit_fixture()
+  maps<-list(new_unit_source_mapping(x$table,0,list(kind="header",expression="°C"),confirmation=unit_confirm()),
+    new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm()))
+  saved<-save_unit_information(x$repo,x$f$v$version_id,maps,1,"tester")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=saved,token="subset-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="1");session$setInputs(start=1);session$setInputs(save=1)
+    latest<-get_configuration(x$repo,utils::tail(list_configurations(x$repo,x$f$v$version_id)$config_id,1))
+    kept<-unit_source_mappings(latest)
+    expect_length(kept,2)
+    expect_true(all(vapply(kept,function(m)identical(m$confirmation$actor_id,"tester"),logical(1))))
+    expect_equal(sort(vapply(kept,function(m)m$value_columns[[1]]$position,numeric(1))),c(0,1))
+  })
+})
+
+test_that("shared saved declarations remain positional and cannot duplicate their value scope",{
+  x<-unit_fixture("a,b\n1,2\n")
+  m<-new_unit_source_mapping(x$table,c(0,1),list(kind="manual",expression="mm",reference="Protocol"),confirmation=unit_confirm())
+  saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=saved,token="shared-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values=c("0","1"));session$setInputs(start=1)
+    expect_equal(local$items[[1]]$positions,0)
+    expect_equal(local$items[[2]]$positions,1)
+    session$setInputs(save=1)
+    latest<-get_configuration(x$repo,utils::tail(list_configurations(x$repo,x$f$v$version_id)$config_id,1))
+    result<-resolve_unit_sources(x$table,unit_source_mappings(latest))
+    expect_equal(nrow(result$records),2)
+    expect_true(all(lengths(result$evidence)==1L))
+  })
+})
+
+test_that("overlapping row-unit declarations expose discrepancies in the preview",{
+  x<-unit_fixture("value,unitA,unitB\n1,mg/L,g/L\n")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="conflict-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="0");session$setInputs(start=1)
+    p<-prefix(local$items[[1]]);do.call(session$setInputs,stats::setNames(list("column","1"),paste0(p,c("kind","column_position"))))
+    session$setInputs(confirm=1);session$setInputs(add_declaration=1)
+    p<-prefix(current_item());do.call(session$setInputs,stats::setNames(list("column","2"),paste0(p,c("kind","column_position"))))
+    expect_match(output$association_preview,"conflicting")
+    expect_match(output$association_preview,"mg/L")
+    expect_match(output$association_preview,"g/L")
+  })
+})
+
+test_that("metadata row drafts survive navigation and linked schemas have independent column selections",{
+  x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="metadata-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values=c("0","1"));session$setInputs(start=1)
+    item<-current_item();p<-prefix(item)
+    do.call(session$setInputs,stats::setNames(list("metadata",x$table$table_id),paste0(p,c("kind","metadata_table_id"))))
+    lp<-linked_prefix(item,"metadata",x$table$table_id)
+    do.call(session$setInputs,stats::setNames(list("3",2),paste0(lp,c("unit_position","row"))))
+    session$setInputs(next_measure=1);session$setInputs(previous_measure=1)
+    expect_equal(collect_item(current_item())$source$row,2)
+    html<-output[[paste0(p,"metadata_linked_fields")]]$html
+    expect_match(html,'value="2"',fixed=TRUE)
+    do.call(session$setInputs,stats::setNames(list("another-table"),paste0(p,"metadata_table_id")))
+    expect_null(collect_item(current_item())$source$unit_position)
+  })
+})
+
+test_that("row scope and explicitly shared fields are recorded in review and saving",{
+  x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="scope-context",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="0");session$setInputs(start=1)
+    p<-prefix(current_item())
+    args<-stats::setNames(list("manual","mm","Protocol",TRUE,2,2,"1"),paste0(p,c("kind","manual_expression","manual_reference","limit_rows","first_row","last_row","shared")))
+    do.call(session$setInputs,args)
+    raw<-collect_item(current_item())
+    expect_equal(unlist(raw$positions),c(0,1))
+    expect_equal(unlist(raw$scope$rows),c(2,2))
+    session$setInputs(confirm=1);session$setInputs(save=1)
+    saved<-get_configuration(x$repo,utils::tail(list_configurations(x$repo,x$f$v$version_id)$config_id,1))
+    result<-resolve_unit_sources(x$table,unit_source_mappings(saved))
+    expect_equal(result$records$row_number,c(2,2))
+    expect_equal(result$records$value_position,c(0,1))
+  })
+})
+
+test_that("saved long-table types restore without creating an unconditional replacement",{
+  x<-unit_fixture("measurementType,value,unit\ntemperature,18,°C\nlength,12,mm\n")
+  maps<-lapply(c("temperature","length"),function(type)new_unit_source_mapping(x$table,1,list(kind="column",position=2),
+    scope=list(type_position=0,type_value=type),confirmation=unit_confirm()))
+  saved<-save_unit_information(x$repo,x$f$v$version_id,maps,1,"tester")
+  ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=saved,token="long-saved",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=x$table$table_id,values="1");session$setInputs(start=1)
+    expect_length(local$items,2)
+    expect_equal(local$items[[1]]$scope$type_position,0)
+    expect_equal(reviewed_count(),2)
+    session$setInputs(save=1)
+    latest<-get_configuration(x$repo,utils::tail(list_configurations(x$repo,x$f$v$version_id)$config_id,1))
+    expect_length(unit_source_mappings(latest),2)
+    expect_true(all(vapply(unit_source_mappings(latest),function(m)!is.null(m$scope$type_position),logical(1))))
+  })
+})
+
+test_that("a cached table picker cannot cross the current resource boundary",{
+  repo<-new_test_repo();files<-c(write_fixture("first_mm\n1\n"),write_fixture("second_mm\n2\n"))
+  v<-register_input(files,list(),repo);cfg<-make_config(repo,v$version_id)
+  prep<-read_validation_tables(repo,v$version_id,cfg$config_id)
+  ctx<-shiny::reactiveVal(list(version_id=v$version_id,resource_id=v$resource_ids[[2]],config=cfg,token="resource-two",workspace_revision=0L))
+  shiny::testServer(unit_information_server,args=list(repo=repo,current_context=shiny::reactive(ctx())),{
+    session$setInputs(prepare=1,table=prep$tables[[1]]$table_id,values="0");session$setInputs(start=1)
+    expect_equal(current_table()$resource_id,v$resource_ids[[2]])
+    expect_equal(current_item()$table_id,prep$tables[[2]]$table_id)
+  })
+})
