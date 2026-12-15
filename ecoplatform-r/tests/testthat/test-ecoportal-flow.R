@@ -1,4 +1,5 @@
 test_that("lifeStage offers configured TRAITS_THES and saves scope without a key or network", {
+  local_workspace_tasks()
   x<-unit_fixture("lifeStage\nAdult\nadult\n")
   request<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families="categories")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
@@ -35,6 +36,7 @@ test_that("lifeStage offers configured TRAITS_THES and saves scope without a key
 })
 
 test_that("scoped TRAITS_THES retrieval never certifies unverified SKOS concepts", {
+  local_workspace_tasks()
   calls<-0L;transport<-function(...){calls<<-calls+1L;stop("No verified concept transport")}
   r<-ecoportal_dictionary("TRAITS_THES",api_key="",scope="life_stage",transport=transport)
   expect_equal(r$status,"not_configured")
@@ -50,6 +52,7 @@ test_that("scoped TRAITS_THES retrieval never certifies unverified SKOS concepts
 })
 
 test_that("Run checks freezes TRAITS_THES life-stage scope and starts unassessed membership validation", {
+  local_workspace_tasks()
   x<-unit_fixture("lifeStage\nAdult\nAdult\nadult\n")
   request<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families="categories")
   withr::with_envvar(c(ECOPORTAL_API_KEY=""),testthat::with_mocked_bindings({
@@ -78,6 +81,7 @@ test_that("Run checks freezes TRAITS_THES life-stage scope and starts unassessed
 })
 
 test_that("saved empty-key TRAITS_THES scope is shown in results and restored in the editor", {
+  local_workspace_tasks()
   x<-unit_fixture("lifeStage\nAdult\nAdult\nadult\n")
   request<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families="categories")
   draft<-list(config_id=x$f$cfg$config_id,config_hash=x$f$cfg$context_hash,workspace_revision=0L,

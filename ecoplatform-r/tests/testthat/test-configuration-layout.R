@@ -1,4 +1,5 @@
 test_that("Configuration has no visible saved revision selector", {
+  local_workspace_tasks()
   doc <- xml2::read_html(as.character(workspace_ui()))
   control <- xml2::xml_find_first(doc, "//*[@id='workspace-config']")
   expect_length(xml2::xml_find_all(control, "ancestor::*[@hidden or contains(@style,'display:none')]"), 1L)
@@ -9,6 +10,7 @@ test_that("Configuration has no visible saved revision selector", {
 })
 
 test_that("reading heading names the file and successful preview has no summary chrome", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_input(write_fixture(), list(), repo, original_names = "<survey>.csv")
   cfg <- make_config(repo, v$version_id)

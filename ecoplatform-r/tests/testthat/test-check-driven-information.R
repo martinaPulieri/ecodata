@@ -1,4 +1,5 @@
 test_that("an unopened workspace with no selected checks remains idle without a startup error", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$flushReact()
@@ -9,6 +10,7 @@ test_that("an unopened workspace with no selected checks remains idle without a 
 })
 
 test_that("Next with no selected checks does not start missing-information work", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,lat,lon\n2020-03-15,41,12\n'))
   starts<-0L
   testthat::with_mocked_bindings({
@@ -28,6 +30,7 @@ test_that("Next with no selected checks does not start missing-information work"
 })
 
 test_that("capability enrichment reuses server-owned tables and verifies their source context", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date\n2020-03-15\n'))
   base<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="structure")
   testthat::with_mocked_bindings({
@@ -41,6 +44,7 @@ test_that("capability enrichment reuses server-owned tables and verifies their s
 })
 
 test_that("a finished no-save run can be followed by different selected checks without duplicate submissions", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('value\na\na\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="structure")
   testthat::with_mocked_bindings({
@@ -55,6 +59,10 @@ test_that("a finished no-save run can be followed by different selected checks w
       session$setInputs(date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),1L)
       session$setInputs(validation_families="duplicates",date_run=click)
+      expect_equal(nrow(list_validation_runs(repo)),1L)
+      item<-guided_review$selected()
+      session$setInputs(review_confirm=list(token=current_context()$token,id=item$id,signature=item$signature))
+      session$setInputs(date_run=click)
       expect_equal(nrow(list_validation_runs(repo)),2L)
       expect_equal(nrow(list_configurations(repo,f$v$version_id)),2L) # duplicate definitions are saved with their run
       expect_true(verify_input(repo,f$v$version_id)$ok)
@@ -63,6 +71,7 @@ test_that("a finished no-save run can be followed by different selected checks w
 })
 
 test_that("non-date preparation never assesses dates or infers formats and ZIP linkage stays scoped", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,lat,lon\n2020-03-15,41,12\n'))
   testthat::with_mocked_bindings({
     for(families in list("geography","structure","duplicate_check")){
@@ -86,6 +95,7 @@ test_that("non-date preparation never assesses dates or infers formats and ZIP l
 })
 
 test_that("check selection prepares once, caches compatible fields and scopes additional date work", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date,lat,lon\n2020-03-15,41,12\n'))
   launches<-list()
   immediate<-function(repo,context){
@@ -140,6 +150,7 @@ test_that("check selection prepares once, caches compatible fields and scopes ad
 })
 
 test_that("rapid selection changes discard obsolete workers and incomplete review blocks writes", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('date\n2020-03-15\n'))
   workers<-list()
   pending<-function(repo,context){

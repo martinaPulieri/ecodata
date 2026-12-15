@@ -1,4 +1,5 @@
 test_that("the existing guided button can run structure alone with incomplete date drafts", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo,write_fixture('name,note\n" a ","<script>  text"\n'))
   request <- prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
@@ -26,6 +27,7 @@ test_that("the existing guided button can run structure alone with incomplete da
 })
 
 test_that("general Findings also bounds long structural originals without losing saved text", {
+  local_workspace_tasks()
   repo <- new_test_repo(); original <- paste0(strrep("x",1000),"  y")
   f <- full_fixture(repo,write_fixture(paste0('note\n"',original,'"\n')))
   op <- submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","structure-display",0L,families="structure")

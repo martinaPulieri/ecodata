@@ -12,9 +12,9 @@ test_that("application pages contain the existing Validation workspace", {
   validation <- xml2::xml_find_first(doc, "//*[@data-value='validation' and contains(@class,'tab-pane')]")
   expect_length(xml2::xml_find_all(validation, ".//*[@id='workspace-view']"), 1L)
   tabs <- xml2::xml_find_all(validation, ".//*[@id='workspace-view']/li/a")
-  expect_equal(xml2::xml_text(tabs), c("Configuration", "Validation", "Results", "History"))
-  expect_equal(xml2::xml_attr(tabs, "data-value"), c("config", "clarifications", "results", "history"))
-  for (page in c("harmonisation", "integration", "report")) {
+  expect_equal(xml2::xml_text(tabs), c("Configuration", "Validation", "Results", "Cleaning", "Dataset selection", "History"))
+  expect_equal(xml2::xml_attr(tabs, "data-value"), c("config", "clarifications", "results", "cleaning", "selection", "history"))
+  for (page in c("integration", "report")) {
     panel <- xml2::xml_find_first(doc, sprintf("//*[@data-value='%s' and contains(@class,'tab-pane')]", page))
     expect_match(xml2::xml_text(panel), "Not yet implemented")
     expect_length(xml2::xml_find_all(panel, ".//input | .//select"), 0L)
@@ -28,7 +28,7 @@ test_that("data registration and selection live only at the top of Configuration
   cards <- xml2::xml_find_first(config, "./div[contains(@class,'configuration-data')]")
   expect_false(inherits(cards, "xml_missing"))
   expect_equal(xml2::xml_text(xml2::xml_find_all(cards, ".//h3")), c("Add data", "Registered data"))
-  for (id in c("upload", "register", "resource", "workspace_actions")) {
+  for (id in c("upload_control", "register", "resource", "workspace_actions")) {
     expect_length(xml2::xml_find_all(cards, sprintf(".//*[@id='custom-%s']", id)), 1L)
   }
   expect_match(xml2::xml_attr(xml2::xml_find_first(config, "./*[1]"), "class"), "configuration-data")

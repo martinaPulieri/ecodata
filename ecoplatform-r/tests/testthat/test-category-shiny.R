@@ -1,6 +1,7 @@
 # Superseded load/save/upload UI tests are replaced by test-category-flow.R.
 # Retain the immutable-removal regression at its service boundary.
 test_that("removing one categorical declaration preserves other stale decisions", {
+  local_workspace_tasks()
   x<-unit_fixture("habitat,code\nmarine,01\n")
   cfg<-save_category_information(x$repo,x$f$v$version_id,list(new_category_mapping(x$table,0),new_category_mapping(x$table,1)),1,"tester")
   p<-cfg$parsers;p[[1]]$decimal_mark<-","
@@ -11,6 +12,7 @@ test_that("removing one categorical declaration preserves other stale decisions"
   expect_equal(category_mappings(result)[[1]]$state,"stale")
 })
 test_that("categorical coverage records render and invalidated sources stay unassessed", {
+  local_workspace_tasks()
   m<-list(table_id="table",mapping_id="cat",status="completed",population_count=2L,evaluated_rows=2L,reason="Assessed")
   records<-category_check(m,TRUE)
   frame<-function(r)data.frame(Rule=r$rule_id,Applicability=geographic_display(r$applicability),
@@ -23,6 +25,7 @@ test_that("categorical coverage records render and invalidated sources stay unas
 })
 
 test_that("categorical saved inventories and coverage render through the whole workspace", {
+  local_workspace_tasks()
   x<-unit_fixture("habitat\nmarine\nMarine\n")
   cfg<-save_category_information(x$repo,x$f$v$version_id,list(new_category_mapping(x$table,0,
     new_category_dictionary("marine","v1"))),1,"tester")

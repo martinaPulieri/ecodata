@@ -1,9 +1,9 @@
 # Presentation helpers for saved results. No source reads or validation writes.
 results_navigation_choices <- function(run) {
   families <- unlist(run$request$families)
-  choices <- c("All checks"="all_issues")
+  choices <- c("All findings"="findings")
   if("units" %in% families) choices <- c(choices,"Units - QUDT"="units")
-  if("dates" %in% families) choices <- c(choices,"Date formats"="dates","Calendar validity"="calendar")
+  if("dates" %in% families) choices <- c(choices,"Dates format and validity"="date_checks")
   if("geography" %in% families) choices <- c(choices,"Coordinates & geography"="geography")
   if("structure" %in% families) choices <- c(choices,"Text & structure"="structure")
   if("categories" %in% families) choices <- c(choices,"Categorical columns"="categories")
@@ -14,7 +14,7 @@ results_navigation_choices <- function(run) {
     if("duplicates" %in% families) choices <- c(choices,"Duplicate groups"="duplicates")
     if("scientific_duplicates" %in% families) choices <- c(choices,"Scientific candidates (legacy)"="scientific_duplicates")
   }
-  c(choices,"All findings"="findings","Check coverage"="checks")
+  choices
 }
 
 results_check_status <- function(check, count) {
@@ -33,11 +33,9 @@ results_navigation_model <- function(s, counts) {
   choices <- results_navigation_choices(s$run)
   lapply(seq_along(choices),function(i) {
     kind <- unname(choices[[i]])
-    if(kind=="all_issues")return(list(kind=kind,label="All checks",status="All errors, warnings & assessment issues"))
-    families <- if(kind=="duplicate_check") c("duplicates","scientific_duplicates") else kind
+    families <- switch(kind,duplicate_check=c("duplicates","scientific_duplicates"),date_checks=c("dates","calendar"),kind)
     count <- sum(counts$count[counts$family %in% families])
     if(kind=="findings") return(list(kind=kind,label=names(choices)[i],status=paste(sum(counts$count),"saved findings")))
-    if(kind=="checks") return(list(kind=kind,label=names(choices)[i],status="Execution & assessment coverage"))
     p <- s$run$progress[s$run$progress$family %in% families,,drop=FALSE]
     # Each family's final progress supersedes its earlier running events.
     p <- p[!duplicated(p$family,fromLast=TRUE),,drop=FALSE]
@@ -47,7 +45,9 @@ results_navigation_model <- function(s, counts) {
       if(all(p$status=="completed")) "completed" else utils::tail(p$status[p$status!="completed"],1)
     mappings <- Filter(function(m)m$family %in% families,s$mappings)
     label <- results_check_status(list(status=status,mappings=mappings),count)
-    if(kind=="calendar" && identical(status,"completed") && length(mappings)) {
+    if(kind=="date_checks" && is.null(s$calendar_rules)) {
+      label<-paste(label,"· Calendar validity not assessed")
+    } else if(kind=="date_checks" && identical(status,"completed") && length(mappings)) {
       invalid<-s$calendar_counts$impossible_date
       mismatch<-s$calendar_counts$format_mismatch
       label<-paste(invalid,"impossible dates ·",mismatch,"format mismatches")
@@ -105,7 +105,7 @@ results_record_cards <- function(rows) {
 results_selected_summary <- function(s, kind) {
   if(is.null(kind)||length(kind)!=1L)return(NULL)
   switch(kind,
-    all_issues=shiny::p("Saved findings and date/calendar issues across all checks. Select a check for its summary, or open all check summaries and coverage below."),
+    date_checks=results_date_summary(s),
     units=unit_results_summary_ui(s),
     categories=category_summary_ui(s),
     taxonomy=taxonomy_summary_ui(s),

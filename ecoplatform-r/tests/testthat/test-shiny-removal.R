@@ -1,4 +1,5 @@
 test_that("Shiny cancel, remove and undo preserve the input and clear its preview", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   cfg <- make_config(repo, v$version_id)
@@ -25,6 +26,7 @@ test_that("Shiny cancel, remove and undo preserve the input and clear its previe
 })
 
 test_that("old cancellation and selection round trips cannot confirm a newer dialog", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   a <- register_fixture(repo)
   b <- register_fixture(repo)
@@ -43,6 +45,7 @@ test_that("old cancellation and selection round trips cannot confirm a newer dia
 })
 
 test_that("removed ZIP settings describe the archive member configuration", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_input(write_fixture("unsupported archive", ".zip"), list(), repo)
   cfg <- make_config(repo, v$version_id)
@@ -54,6 +57,7 @@ test_that("removed ZIP settings describe the archive member configuration", {
 })
 
 test_that("initial configuration buttons cannot survive a remove restore cycle", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   external<-open_repository(repo$root);on.exit(close_repository(external),add=TRUE)
@@ -70,6 +74,7 @@ test_that("initial configuration buttons cannot survive a remove restore cycle",
 })
 
 test_that("Shiny rejects selection changes and stale dialog tokens", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   sibling <- register_fixture(repo)
@@ -89,6 +94,7 @@ test_that("Shiny rejects selection changes and stale dialog tokens", {
 })
 
 test_that("removed view is read only and a remove restore cycle invalidates forms", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   cfg <- make_config(repo, v$version_id)
@@ -111,6 +117,7 @@ test_that("removed view is read only and a remove restore cycle invalidates form
 })
 
 test_that("delayed initial, restore and undo clicks never follow a changed selection", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   a <- register_fixture(repo)
   b <- register_fixture(repo)
@@ -133,6 +140,7 @@ test_that("delayed initial, restore and undo clicks never follow a changed selec
 })
 
 test_that("restore preference survives the browser's delayed Active radio update", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   a <- register_fixture(repo)
   register_fixture(repo)
@@ -147,6 +155,7 @@ test_that("restore preference survives the browser's delayed Active radio update
 })
 
 test_that("unrelated repository writes do not invalidate the selected form or preview", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   cfg <- make_config(repo, v$version_id)
@@ -163,6 +172,7 @@ test_that("unrelated repository writes do not invalidate the selected form or pr
 })
 
 test_that("switching to Removed rejects delayed active form actions", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   cfg <- make_config(repo, v$version_id)
@@ -176,6 +186,7 @@ test_that("switching to Removed rejects delayed active form actions", {
 })
 
 test_that("repository refresh projects relevant configuration and operation changes", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   external<-open_repository(repo$root);on.exit(close_repository(external),add=TRUE)

@@ -1,4 +1,5 @@
 test_that("saved geographic edge cases reconcile across summaries, pages and findings", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   source <- paste0("lat,lon,code,habitat,u,datum\n",
     "bad,2,AA,land,100,EPSG:4326\n",
@@ -77,6 +78,7 @@ test_that("saved geographic edge cases reconcile across summaries, pages and fin
 })
 
 test_that("queued and historical geographic runs retain their exact configuration", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- geography_execution_fixture(repo,"lat,lon,code,habitat,u\n-999,2,AA,land,100\n")
   ref <- geography_reference_fixture()
@@ -115,6 +117,7 @@ test_that("queued and historical geographic runs retain their exact configuratio
 })
 
 test_that("coordinate prerequisite limitations reach the saved geographic run status", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo,write_fixture("lat,lon,u\n2,2,100\n"))
   request <- prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
@@ -132,6 +135,7 @@ test_that("coordinate prerequisite limitations reach the saved geographic run st
 })
 
 test_that("saved geographic summaries and detail bindings are independent of installed catalogues", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo,write_fixture("lat,lon\n95,2\n"))
   request <- prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
@@ -181,6 +185,7 @@ test_that("saved geographic summaries and detail bindings are independent of ins
 })
 
 test_that("reopened geographic forms preserve intentionally unassigned optional roles", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo,write_fixture("lat,lon,countryCode\n2,2,AA\n"))
   request <- prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)

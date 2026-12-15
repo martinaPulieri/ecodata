@@ -59,7 +59,8 @@ trim_archive_preview <- function(bytes,encoding,truncated) {
 }
 
 read_plain_archive <- function(path,version_id,resource_id,limits,cancelled,
-  configuration=NULL,preview_bytes=NULL) {
+  configuration=NULL,preview_bytes=NULL,table_cache=NULL,cache_context=NULL) {
+  if(!is.null(preview_bytes))table_cache<-NULL # Bounded UI previews never populate worker data.
   entries<-utils::unzip(path,list=TRUE);check_archive_entries(entries)
   members<-plain_table_members(entries)
   ignored<-as.list(entries$Name[!entries$Name%in%members&!grepl("/$",entries$Name)])
@@ -74,47 +75,49 @@ read_plain_archive <- function(path,version_id,resource_id,limits,cancelled,
       if(cancelled())read_stop("cancelled","Reading cancelled before plain archive member")
       size<-entries$Length[entries$Name==member]
       if(size>limits$max_table_bytes)read_stop("limited","Archive member exceeds full-read byte quota")
-      if(is.null(preview_bytes)) {
-        bytes<-read_member(path,member,limits$max_table_bytes);prefix_truncated<-FALSE
-      } else {
-        con<-unz(path,member,open="rb")
-        bytes<-tryCatch(readBin(con,"raw",n=preview_bytes+1L),finally=close(con))
-        prefix_truncated<-length(bytes)>preview_bytes||size>preview_bytes
-        bytes<-utils::head(bytes,preview_bytes)
-      }
-      sample<-utils::head(bytes,1024^2)
-      detected<-detect_archive_bytes(sample,member,prefix_truncated||length(bytes)>length(sample))
-      configured<-configuration$archive_settings[[resource_id]][[member]]
-      setting<-configured
-      if(is.null(setting))setting<-list(parser=detected$parser,header=TRUE)
-      setting<-validate_archive_setting(setting)
-      approved<-archive_setting_approved(configuration,resource_id,member,setting,source_hash)
-      raw<-trim_archive_preview(bytes,setting$parser$encoding,prefix_truncated)
-      if(prefix_truncated)raw<-complete_archive_preview(raw,setting$parser)
-      parsed<-read_full_table(raw,version_id,resource_id,member,setting$parser,limits,cancelled,
-        header=setting$header)
-      # A full scan may disprove the sampled quote convention. Try literal
-      # quotes only as a new proposal, never over an explicit saved setting.
-      if(is.null(configured)&&parsed$status=="unreadable"&&nzchar(setting$parser$quote)&&
-        grepl("inconsistent field count|Ragged table|Invalid quote|Unclosed quoted|Invalid character after closing quote",parsed$reason)) {
-        alternative<-setting;alternative$parser$quote<-""
-        retry<-read_full_table(raw,version_id,resource_id,member,alternative$parser,limits,cancelled,header=alternative$header)
-        if(retry$status%in%c("complete","limited")&&!is.null(retry$data)) {
-          detected$quote<-list(status="needs_review",proposed="",rejected_reason=parsed$reason)
-          detected$status<-"needs_review"
-          detected$message<-paste("Literal quotes / no enclosure is an unapproved alternative after the quoted interpretation failed.",parsed$reason)
-          setting<-alternative;parsed<-retry
-          approved<-archive_setting_approved(configuration,resource_id,member,setting,source_hash)
+      read_cached_validation_table(table_cache,cache_context,member,function() {
+        if(is.null(preview_bytes)) {
+          bytes<-read_member(path,member,limits$max_table_bytes);prefix_truncated<-FALSE
+        } else {
+          con<-unz(path,member,open="rb")
+          bytes<-tryCatch(readBin(con,"raw",n=preview_bytes+1L),finally=close(con))
+          prefix_truncated<-length(bytes)>preview_bytes||size>preview_bytes
+          bytes<-utils::head(bytes,preview_bytes)
         }
-      }
-      parsed$archive_mode<-"plain_zip";parsed$settings_pending<-!approved
-      parsed$proposed_setting<-setting;parsed$detection<-detected
-      if(prefix_truncated)parsed$population_count<-NULL
-      if(!approved) {
-        parsed$population_count<-NULL
-        parsed$reason<-paste(parsed$reason,"Member format/header proposal requires explicit approval.")
-      }
-      parsed
+        sample<-utils::head(bytes,1024^2)
+        detected<-detect_archive_bytes(sample,member,prefix_truncated||length(bytes)>length(sample))
+        configured<-configuration$archive_settings[[resource_id]][[member]]
+        setting<-configured
+        if(is.null(setting))setting<-list(parser=detected$parser,header=TRUE)
+        setting<-validate_archive_setting(setting)
+        approved<-archive_setting_approved(configuration,resource_id,member,setting,source_hash)
+        raw<-trim_archive_preview(bytes,setting$parser$encoding,prefix_truncated)
+        if(prefix_truncated)raw<-complete_archive_preview(raw,setting$parser)
+        parsed<-read_full_table(raw,version_id,resource_id,member,setting$parser,limits,cancelled,
+          header=setting$header)
+        # A full scan may disprove the sampled quote convention. Try literal
+        # quotes only as a new proposal, never over an explicit saved setting.
+        if(is.null(configured)&&parsed$status=="unreadable"&&nzchar(setting$parser$quote)&&
+          grepl("inconsistent field count|Ragged table|Invalid quote|Unclosed quoted|Invalid character after closing quote",parsed$reason)) {
+          alternative<-setting;alternative$parser$quote<-""
+          retry<-read_full_table(raw,version_id,resource_id,member,alternative$parser,limits,cancelled,header=alternative$header)
+          if(retry$status%in%c("complete","limited")&&!is.null(retry$data)) {
+            detected$quote<-list(status="needs_review",proposed="",rejected_reason=parsed$reason)
+            detected$status<-"needs_review"
+            detected$message<-paste("Literal quotes / no enclosure is an unapproved alternative after the quoted interpretation failed.",parsed$reason)
+            setting<-alternative;parsed<-retry
+            approved<-archive_setting_approved(configuration,resource_id,member,setting,source_hash)
+          }
+        }
+        parsed$archive_mode<-"plain_zip";parsed$settings_pending<-!approved
+        parsed$proposed_setting<-setting;parsed$detection<-detected
+        if(prefix_truncated)parsed$population_count<-NULL
+        if(!approved) {
+          parsed$population_count<-NULL
+          parsed$reason<-paste(parsed$reason,"Member format/header proposal requires explicit approval.")
+        }
+        parsed
+      },cancelled)
     },error=function(e) {
       t$status<-if(inherits(e,"ecodata_read_limited"))"limited" else if(inherits(e,"ecodata_read_cancelled"))"cancelled" else "unreadable"
       t$reason<-conditionMessage(e);t

@@ -24,7 +24,7 @@ test_that("new date runs freeze calendar rules and save separate calendar dimens
   expect_equal(summary$calendar_counts$valid_date,1)
   expect_equal(summary$calendar_rules,run$frozen$calendar_rules)
   expect_true(verify_input(repo,f$v$version_id)$ok)
-  expect_equal(DBI::dbGetQuery(repo$con,"PRAGMA user_version")[[1]],3)
+  expect_equal(DBI::dbGetQuery(repo$con,"PRAGMA user_version")[[1]],4L)
 })
 
 test_that("saved calendar output survives edits removal reopen and unavailable installed rules", {

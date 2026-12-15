@@ -10,6 +10,7 @@ component_saving_position<-function(html,id)xml2::xml_attr(xml2::xml_find_first(
   paste0("//select[@id='",id,"']//option[@selected]")),"value")
 
 test_that("component dropdown choices save exact manual overrides and reopen as editable selections", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("part,part,year,manual\n03,04,2011,2012\n05,06,2012,2013\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   capture<-new.env(parent=emptyenv())
@@ -71,6 +72,7 @@ test_that("component dropdown choices save exact manual overrides and reopen as 
 })
 
 test_that("selected month/year saves partial precision and classifies only selected components", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("year,day,month\n0001,99,02\n2020,99,13\n2020,99,\n2020,99,Feb\n,99,\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
@@ -103,6 +105,7 @@ test_that("selected month/year saves partial precision and classifies only selec
 })
 
 test_that("a saved suggested full group validates unsampled impossible dates across every row", {
+  local_workspace_tasks()
   day<-rep("29",1000);day[[124]]<-"30"
   text<-paste(c("day,month,year",paste(day,"02","2020",sep=",")),collapse="\n")
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture(paste0(text,"\n")))

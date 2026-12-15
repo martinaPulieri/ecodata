@@ -1,4 +1,5 @@
 test_that("guided Run requires explicit check families before any writes", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo, write_fixture("date\n2020-02-29\n"))
   request <- prepare_date_information(repo, f$v$version_id, f$cfg$config_id)
   shiny::testServer(workspace_server, args = list(repo = repo), {
@@ -19,6 +20,7 @@ test_that("guided Run requires explicit check families before any writes", {
 })
 
 test_that("linkage-only ignores unselected drafts and completion opens its results once", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo, write_fixture("date\n2020-02-29\n"))
   request <- prepare_date_information(repo, f$v$version_id, f$cfg$config_id)
   f$cfg <- save_date_declarations(repo, request, list(list(table_id = request$preparation$tables[[1]]$table_id,
@@ -57,6 +59,7 @@ test_that("linkage-only ignores unselected drafts and completion opens its resul
 })
 
 test_that("completion of a different file cannot steal navigation", {
+  local_workspace_tasks()
   repo <- new_test_repo(); a <- full_fixture(repo, write_fixture()); b <- full_fixture(repo, write_fixture())
   op <- submit_validation_run(repo, a$v$version_id, a$cfg$config_id, "tester", "unified-other", 0L, families = "linkage")
   navigation <- character()
@@ -77,6 +80,7 @@ test_that("completion of a different file cannot steal navigation", {
 })
 
 test_that("a file round trip expires navigation before the browser echoes a configuration", {
+  local_workspace_tasks()
   repo <- new_test_repo(); a <- full_fixture(repo, write_fixture()); b <- full_fixture(repo, write_fixture())
   op <- submit_validation_run(repo, a$v$version_id, a$cfg$config_id, "tester", "unified-roundtrip", 0L, families = "linkage")
   navigation <- character()
@@ -97,6 +101,7 @@ test_that("a file round trip expires navigation before the browser echoes a conf
 })
 
 test_that("date-only survives its configuration save and never collects geography", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo, write_fixture("date\n2020-02-30\n"))
   request <- prepare_date_information(repo, f$v$version_id, f$cfg$config_id)
   navigation <- character()
@@ -129,6 +134,7 @@ test_that("date-only survives its configuration save and never collects geograph
 })
 
 test_that("cancellation and historical runs do not automatically open Results", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo, write_fixture())
   op <- submit_validation_run(repo, f$v$version_id, f$cfg$config_id, "tester", "unified-cancel", 0L, families = "linkage")
   navigation <- character()

@@ -1,4 +1,5 @@
 test_that("component dropdowns retain tied positional suggestions and all manual columns", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("part,part,year,notes\n03,04,2011,text\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -21,6 +22,7 @@ test_that("component dropdowns retain tied positional suggestions and all manual
 })
 
 test_that("dropdown headers and original example values remain escaped", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("<script>date</script>,month,year\n<img src=x>,04,2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -44,6 +46,7 @@ test_that("dropdown headers and original example values remain escaped", {
 })
 
 test_that("every selected single date field requires its own compatible format", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("first,second\n03/04/2011,2011-04\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -64,6 +67,7 @@ test_that("every selected single date field requires its own compatible format",
 })
 
 test_that("archive tables without dates require an explicit opt-out", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
@@ -86,6 +90,7 @@ test_that("archive tables without dates require an explicit opt-out", {
 })
 
 test_that("year-only suggestions respect explicit non-date header exclusions", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("age_years,year\n2011,2020\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   choices<-ranked_component_column_choices(request$preparation$tables[[1]]$schema,request$date_fields[[1]],"split-year","year")

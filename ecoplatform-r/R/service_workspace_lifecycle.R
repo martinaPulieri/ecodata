@@ -42,7 +42,7 @@ workspace_lifecycle <- function(input, output, session, repo, state, tell, attem
     shiny::div(class = "alert alert-info", role = "status", "Input removed. Original files and history are preserved. ",
       workspace_bound_button(ns, "undo_remove", "Undo removal", undo$version_id, undo$revision))
   })
-  shiny::observeEvent(input$remove, attempt(function() {
+  shiny::observeEvent(input$remove, attempt(target="remove", function() {
     row <- selected()
     if (view() != "active" || nrow(row) != 1L || !identical(selected_version(), row$version_id) || row$workspace_state != "active") stop("Select an active version")
     manifest <- get_input(repo, row$version_id)
@@ -80,7 +80,7 @@ workspace_lifecycle <- function(input, output, session, repo, state, tell, attem
       shiny::removeModal()
     }
   }, ignoreNULL = FALSE)
-  shiny::observeEvent(input$confirm_remove, attempt(function() {
+  shiny::observeEvent(input$confirm_remove, attempt(target="confirm_remove", function() {
     pending <- state$pending_removal
     if (is.null(pending) || !identical(input$confirm_remove, pending$request_id) ||
         !identical(selected_version(), pending$version_id) || view() != "active") stop("The confirmation context has changed. Reopen the dialog.")
@@ -98,13 +98,13 @@ workspace_lifecycle <- function(input, output, session, repo, state, tell, attem
     refresh()
     tell("Version restored. Configurations and history are unchanged.")
   }
-  shiny::observeEvent(input$restore, attempt(function() {
+  shiny::observeEvent(input$restore, attempt(target="restore", function() {
     row <- selected()
     if (view() != "removed" || nrow(row) != 1L || !identical(selected_version(), row$version_id) || row$workspace_state != "removed") stop("Select a removed version")
     check_workspace_click(input$restore, row$version_id, row$workspace_revision)
     restore(row$version_id, row$workspace_revision)
   }))
-  shiny::observeEvent(input$undo_remove, attempt(function() {
+  shiny::observeEvent(input$undo_remove, attempt(target="undo_remove", function() {
     undo <- state$undo
     if (is.null(undo)) stop("No removal to undo")
     check_workspace_click(input$undo_remove, undo$version_id, undo$revision)

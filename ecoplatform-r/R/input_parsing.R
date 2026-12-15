@@ -85,6 +85,23 @@ parse_preview <- function(bytes, parser, preview_rows, resource_id, table_key, h
     truncated = truncated, parser = parser)
 }
 
+# Scan one bounded chunk in native vector operations. A structural character's
+# successor is necessary: it can be the first illegal character after a quote,
+# or the first ordinary character that changes start -> unquoted. Checkpoints
+# preserve the original character-based cancellation order, including Unicode.
+lexical_event_positions <- function(chars,first,last,special,checkpoints=FALSE) {
+  structural<-which(chars[seq.int(first,last)]%in%special)+first-1L
+  # When syntax and its successors cover most of a chunk, visiting the whole
+  # bounded chunk is cheaper than constructing and sorting a near-full set.
+  if(length(structural)*2L>=last-first+1L)return(seq.int(first,last))
+  positions<-c(first,structural,structural+1L)
+  if(checkpoints) {
+    tick<-as.integer(ceiling(first/4096)*4096)
+    if(tick<=last)positions<-c(positions,seq.int(tick,last,by=4096L))
+  }
+  sort.int(unique(positions[positions<=last]),method="radix")
+}
+
 # RFC-style field grammar: a quote may open only at a field boundary, a closing
 # quote may be followed only by an escaped quote, delimiter, terminator or EOF.
 # Field content is sliced from the original decoded text, retaining embedded
@@ -97,13 +114,16 @@ lexical_records <- function(text, parser, limit, record_separator = NULL, max_ce
   Encoding(text) <- "UTF-8"
   chars <- strsplit(text, "", fixed = TRUE)[[1]]
   n <- length(chars)
-  i <- 1L
+  if(!n)return(list())
+  quote<-parser$quote;has_quote<-nzchar(quote)
+  special<-c(parser$delimiter,"\r","\n",if(has_quote)quote else character())
   start <- 1L
   state <- "start"
   quoted <- FALSE
   fields <- character()
   rows <- list()
   record_start <- 1L
+  skip_until <- 0L
   seen_cells <- 0
   field_value <- function(end) {
     # Slice the already-tokenised characters: substr(text, start, end) rescans
@@ -115,53 +135,59 @@ lexical_records <- function(text, parser, limit, record_separator = NULL, max_ce
     }
     value
   }
-  while (i <= n) {
-    if (!is.null(cancelled) && i %% 4096L == 0L && cancelled()) read_stop('cancelled', 'Reading cancelled during lexical scan')
-    ch <- chars[i]
-    if (state == "quoted") {
-      if (nzchar(parser$quote) && ch == parser$quote) state <- "after_quote"
-      i <- i + 1L
-      next
-    }
-    if (state == "after_quote" && nzchar(parser$quote) && ch == parser$quote) {
-      state <- "quoted"
-      i <- i + 1L
-      next
-    }
-    delimiter <- ch == parser$delimiter
-    newline <- ch %in% c("\r", "\n")
-    if (state == "after_quote" && !delimiter && !newline) stop("Invalid character after closing quote")
-    if (delimiter || newline) {
-      seen_cells <- seen_cells + 1
-      if (seen_cells > max_cells) read_stop('limited', 'Decoded field quota exceeded')
-      fields <- c(fields, field_value(i - 1L))
-      if (newline) {
-        actual_separator <- if (ch == "\r" && i < n && chars[i + 1L] == "\n") "\r\n" else ch
-        if (!is.null(record_separator) && actual_separator != record_separator) stop("Row terminator does not match declared linesTerminatedBy")
-        if (!is.null(record_complete)) record_complete(fields, length(rows)+1L, record_start, i)
-        rows[[length(rows) + 1L]] <- fields
-        if (actual_separator == "\r\n") i <- i + 1L
-        record_start <- i + 1L
-        fields <- character()
-        if (length(rows) >= limit) return(rows)
+  # Bound event-index scratch space independently of file size or cell quota.
+  for(first in seq.int(1L,n,by=65536L)) {
+    last<-min(n,first+65535L)
+    positions<-lexical_event_positions(chars,first,last,special,!is.null(cancelled))
+    for(i in positions) {
+      # Outside quotes, CRLF advances over LF without a cancellation call there.
+      if(i<=skip_until)next
+      if (!is.null(cancelled) && i %% 4096L == 0L && cancelled()) read_stop('cancelled', 'Reading cancelled during lexical scan')
+      ch <- chars[i]
+      if (state == "quoted") {
+        if (has_quote && ch == quote) state <- "after_quote"
+        next
       }
-      i <- i + 1L
-      start <- i
-      state <- "start"
-      quoted <- FALSE
-      next
+      if (state == "after_quote" && has_quote && ch == quote) {
+        state <- "quoted"
+        next
+      }
+      delimiter <- ch == parser$delimiter
+      newline <- ch %in% c("\r", "\n")
+      if (state == "after_quote" && !delimiter && !newline) stop("Invalid character after closing quote")
+      if (delimiter || newline) {
+        seen_cells <- seen_cells + 1
+        if (seen_cells > max_cells) read_stop('limited', 'Decoded field quota exceeded')
+        # [[<- uses R's growable-vector allocation, avoiding c()'s repeated
+        # copies without per-field buffer bookkeeping on narrow records.
+        fields[[length(fields)+1L]]<-field_value(i-1L)
+        next_start<-i+1L
+        if (newline) {
+          actual_separator <- if (ch == "\r" && i < n && chars[i + 1L] == "\n") "\r\n" else ch
+          if (!is.null(record_separator) && actual_separator != record_separator) stop("Row terminator does not match declared linesTerminatedBy")
+          if (!is.null(record_complete)) record_complete(fields, length(rows)+1L, record_start, i)
+          rows[[length(rows) + 1L]] <- fields
+          if (actual_separator == "\r\n") {skip_until<-i+1L;next_start<-i+2L}
+          record_start <- next_start
+          fields <- character()
+          if (length(rows) >= limit) return(rows)
+        }
+        start <- next_start
+        state <- "start"
+        quoted <- FALSE
+        next
+      }
+      if (has_quote && ch == quote) {
+        if (state != "start") stop("Invalid quote inside unquoted field")
+        state <- "quoted"
+        quoted <- TRUE
+      } else state <- "unquoted"
     }
-    if (nzchar(parser$quote) && ch == parser$quote) {
-      if (state != "start") stop("Invalid quote inside unquoted field")
-      state <- "quoted"
-      quoted <- TRUE
-    } else state <- "unquoted"
-    i <- i + 1L
   }
   if (state == "quoted") stop("Unclosed quoted field")
   if (start <= n || length(fields)) {
     if (seen_cells + 1 > max_cells) read_stop('limited', 'Decoded field quota exceeded')
-    fields <- c(fields, field_value(n))
+    fields[[length(fields)+1L]]<-field_value(n)
     if (!is.null(record_complete)) record_complete(fields, length(rows)+1L, record_start, n+1L)
     rows[[length(rows) + 1L]] <- fields
   }

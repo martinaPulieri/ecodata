@@ -1,4 +1,5 @@
 test_that("column profiling recognises representations without converting source text", {
+  local_workspace_tasks()
   expect_true(exists("profile_structure_column", mode = "function"))
   if (!exists("profile_structure_column", mode = "function")) return()
   original <- c("001", " +2.5e-3 ", "unknown", "", " \t", "NA", "<5", "10 mg/L")
@@ -20,6 +21,7 @@ test_that("column profiling recognises representations without converting source
 })
 
 test_that("mixed-column warnings persist separate column targets and unchanged originals", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo, write_fixture('value,value\n001,red\n2,blue\nunknown,green\n'))
   before <- get_input(repo, f$v$version_id)$resources$sha256
@@ -56,6 +58,7 @@ test_that("mixed-column warnings persist separate column targets and unchanged o
 })
 
 test_that("column profiles cover all rows despite shared finding detail limits", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo,write_fixture(paste(c("value",rep("001",24),"text"),collapse="\n")))
   op <- submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","type-limits",0L,families="structure")
@@ -81,6 +84,7 @@ test_that("column profiles cover all rows despite shared finding detail limits",
 })
 
 test_that("legacy structural snapshots remain executable without claiming type checks", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo,write_fixture('value\n1\ntext\n'))
   op <- submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","type-legacy",0L,families="structure")
   frozen <- get_validation_run(repo,op$operation_id)$frozen

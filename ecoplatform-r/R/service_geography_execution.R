@@ -52,7 +52,7 @@ refresh_geography_mapping <- function(m) {
     blocked<-is.null(m$population_count)||!is.null(counts$not_evaluated)&&counts$not_evaluated==m$population_count&&m$population_count>0
     not_applicable<-!is.null(m$population_count)&&!is.null(counts$not_applicable)&&counts$not_applicable==m$population_count&&m$population_count>0
     reasons<-unique(vapply(m$rows,function(row)row$checks[[id]]$reason,character(1)))
-    list(rule_id=id,rule_version="1.0",table_id=m$table_id,group_id=m$group_id,mapping_id=m$mapping_id,
+    list(rule_id=id,rule_version=if(id=="GEO-10")"1.1" else "1.0",table_id=m$table_id,group_id=m$group_id,mapping_id=m$mapping_id,
       applicability=if(blocked)"prerequisites_missing" else
       if(not_applicable)"not_applicable" else "applicable",
       execution_state=if(m$status=="cancelled")"cancelled" else if(blocked||not_applicable)"not_started" else "completed",population_count=m$population_count,
@@ -111,6 +111,7 @@ invalidate_geography_references <- function(result,bad) {
       row$checks[[id]]<-coordinate_assessment(id,"not_evaluated","Reference integrity changed before result commit")
       if("GEO-06"%in%ids)row$evidence$country<-NULL
       if("GEO-07"%in%ids)row$evidence$environment<-NULL
+      if("GEO-10"%in%ids){row$evidence$locality<-NULL;row$margin_m$locality<-NULL}
       row})
     if(length(m$rows))m$status<-"completed_with_limitations"
     result$mappings[[i]]<-refresh_geography_mapping(m)

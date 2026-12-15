@@ -1,4 +1,5 @@
 test_that("Shiny registration, explicit saves and inspection use the selected context", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   shiny::testServer(workspace_server, args = list(repo = repo), {
     path <- write_fixture("station;value\n001;1,5\n")
@@ -33,6 +34,7 @@ test_that("Shiny registration, explicit saves and inspection use the selected co
 })
 
 test_that("stale form events cannot change another file and repeat registration is guarded", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   shiny::testServer(workspace_server, args = list(repo = repo), {
     path <- write_fixture()
@@ -50,6 +52,7 @@ test_that("stale form events cannot change another file and repeat registration 
 })
 
 test_that("unsupported and unreadable previews show limitations without table-index errors", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   for (case in list(list(text = "unsupported", suffix = ".pdf"), list(text = "a,b\n1,2,3\n", suffix = ".csv"))) {
     v <- register_input(write_fixture(case$text, case$suffix), list(), repo)
@@ -66,6 +69,7 @@ test_that("unsupported and unreadable previews show limitations without table-in
 })
 
 test_that("a failed rerun clears the old preview and refreshes rendered history", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_fixture(repo)
   cfg <- make_config(repo, v$version_id)
@@ -87,6 +91,7 @@ test_that("a failed rerun clears the old preview and refreshes rendered history"
 })
 
 test_that("public Shiny entry point configures the advertised upload transport limit", {
+  local_workspace_tasks()
   withr::local_options(shiny.maxRequestSize = 5 * 1024^2)
   app <- run_app(tempfile("app-limit-"))
   expect_s3_class(app, "shiny.appobj")
@@ -94,6 +99,7 @@ test_that("public Shiny entry point configures the advertised upload transport l
 })
 
 test_that("explicit detection in Shiny drafts settings until save and rejects stale forms", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   path <- tempfile(fileext = ".csv")
   bytes <- iconv("id\tvalue\n001\tNA\n", from = "UTF-8", to = "UTF-16LE", toRaw = TRUE)[[1]]

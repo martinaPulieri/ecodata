@@ -1,0 +1,113 @@
+test_that("confirmed groups publish one version with both text and date corrections", {
+  repo<-new_test_repo()
+  v<-register_input(write_fixture('id,date,place\n1,2024/03/07," coast "\n2,2024/04/08," shore "\n'),list(),repo)
+  table<-new_validation_table(v$version_id,v$resource_ids[1],c("id","date","place"))
+  mapping<-new_date_mapping(table,"date","sampling_date",c(value=1L),"user","tester","Confirmed date field",TRUE)
+  cfg<-make_config(repo,v$version_id,validation_spec=new_validation_spec(list(mapping),pattern_version="date-patterns-1.3"))
+  run<-submit_validation_run(repo,v$version_id,cfg$config_id,"tester","guided-mixed",families=c("structure","dates"))
+  execute_validation_run(repo$root,run$operation_id,"test")
+  whitespace<-prepare_whitespace_cleaning(repo,v$version_id,cfg$config_id,table$table_id,2L,run$operation_id)
+  dates<-prepare_date_cleaning(repo,v$version_id,cfg$config_id,table$table_id,run$operation_id)
+  batch<-cleaning_review_batch(list(cleaning_select_findings(whitespace,whitespace$entries$finding_id[1]),dates))
+  result<-apply_whitespace_cleaning(repo,batch,"tester","guided-confirmed")
+  expect_equal(nrow(list_inputs(repo)),2L)
+  values<-read_validation_tables(repo,result$version_id,result$config_id)$tables[[1]]$data
+  expect_identical(values$place,c("coast"," shore "))
+  expect_identical(values$date,c("2024-03-07","2024-04-08"))
+  expect_equal(get_input(repo,result$version_id)$metadata$cleaning$change_count,3L)
+  expect_identical(read_validation_tables(repo,v$version_id,cfg$config_id)$tables[[1]]$data$place,c(" coast "," shore "))
+  again<-apply_whitespace_cleaning(repo,batch,"tester","guided-confirmed")
+  expect_identical(again$version_id,result$version_id)
+  report<-build_cleaning_report(repo,result$version_id,result$config_id,result$operation_id)
+  expect_setequal(vapply(report$changes,`[[`,character(1),"kind"),c("whitespace","dates"))
+  tampered<-batch;tampered$plans[[1]]$changes$cleaned_value[1]<-"invented"
+  expect_error(apply_whitespace_cleaning(repo,tampered,"tester","guided-tampered"),"changed")
+})
+
+test_that("guided Cleaning requires all groups to be reviewed and keeps selections when browsing", {
+  repo<-new_test_repo();f<-cleaning_fixture(repo,'id,place,name\n1," coast "," Gadus morhua "\n2," shore ",plain\n')
+  ctx<-list(version_id=f$v$version_id,resource_id=f$v$resource_ids[1],config=f$cfg,workspace_revision=0L,workspace_state="active",token="guided-cleaning")
+  shiny::testServer(cleaning_server,args=list(repo=repo,current_context=function()ctx,validation_id=function()f$run),{
+    session$flushReact()
+    expect_length(state$review_groups,2L)
+    expect_false(review_ready())
+    session$setInputs(apply=list(preview_hash=state$preview$preview_hash))
+    expect_equal(nrow(list_inputs(repo)),1L)
+    expect_match(state$notice,"confirm|review",ignore.case=TRUE)
+    first<-state$review_active
+    candidate<-state$candidates
+    ids<-candidate$entries$finding_id
+    session$setInputs(selection=list(candidate_hash=candidate$preview_hash,visible_ids=as.list(ids),selected_ids=as.list(ids[1])))
+    session$setInputs(confirm_group=1)
+    expect_false(identical(state$review_active,first))
+    session$setInputs(keep_group=1)
+    expect_true(review_ready())
+    expect_equal(nrow(review_preview()$changes),1L)
+    session$setInputs(review_group=first)
+    expect_length(state$selected_ids,1L)
+    session$setInputs(selection_all=list(candidate_hash=state$candidates$preview_hash,selected=TRUE))
+    expect_false(review_ready())
+    expect_false(next_ready())
+  })
+})
+
+test_that("confirmed review stays locked through cleaning and revalidation and Next waits for completion", {
+  repo<-new_test_repo();f<-cleaning_fixture(repo,'id,place,name\n1," coast "," Gadus morhua "\n')
+  ctx<-shiny::reactiveVal(list(version_id=f$v$version_id,resource_id=f$v$resource_ids[1],config=f$cfg,workspace_revision=0L,workspace_state="active",token="locked-review"))
+  pending<-TRUE;navigation<-0L
+  testthat::with_mocked_bindings({
+    shiny::testServer(cleaning_server,args=list(repo=repo,current_context=ctx,validation_id=function()f$run,on_next=function()navigation<<-navigation+1L),{
+      session$flushReact()
+      session$setInputs(next_step=1)
+      expect_equal(navigation,0L)
+      payload<-confirm_cleaning_groups(session,state)
+      session$setInputs(apply=payload)
+      expect_true(review_locked())
+      expect_false(next_ready())
+      expect_false(grepl('Download cleaned dataset',output$workflow$html,fixed=TRUE))
+      session$setInputs(selection_all=list(candidate_hash=state$candidates$preview_hash,selected=FALSE),keep_group=1)
+      expect_length(state$selected_ids,1L)
+      session$setInputs(review_group=names(state$review_groups)[1])
+      doc<-xml2::read_html(output$preview_table$html)
+      expect_length(xml2::xml_find_all(doc,"//tbody//input[@disabled]"),1L)
+      pending<<-FALSE;poll_application();session$flushReact()
+      expect_false(next_ready())
+      expect_false(grepl('Download cleaned dataset',output$workflow$html,fixed=TRUE))
+      expect_equal(report_selection()$version_id,state$last_application$version_id)
+      execute_validation_run(repo$root,state$last_application$operation_id,"guided-revalidation")
+      poll_application();session$flushReact()
+      expect_true(next_ready())
+      expect_match(output$workflow$html,'Download cleaned dataset',fixed=TRUE)
+      expect_true(review_locked())
+      expect_length(state$review_groups,2L)
+      expect_match(output$preview_table$html,"coast",fixed=TRUE)
+      session$setInputs(next_step=2)
+      expect_equal(navigation,1L)
+      ctx(modifyList(ctx(),list(token="changed-source")));session$flushReact()
+      expect_false(review_locked())
+      expect_false(review_ready())
+    })
+  },start_cleaning_worker=function(repo,preview,actor_id,request_id)list(result=apply_whitespace_cleaning(repo,preview,actor_id,request_id)),
+  poll_cleaning_worker=function(worker)if(pending)list(status="running",stage="saving") else list(status="completed",result=worker$result),
+  start_validation_worker=function(...)NULL,.package="ecodata")
+})
+
+test_that("one guided round updates multiple resources and records each source table", {
+  repo<-new_test_repo()
+  v<-register_input(c(write_fixture('id,place\n1," coast "\n'),write_fixture('id,notes\n2," sandy "\n')),
+    list(),repo,original_names=c("places.csv","notes.csv"))
+  cfg<-save_configuration(repo,v$version_id,actor_id="tester")
+  run<-submit_validation_run(repo,v$version_id,cfg$config_id,"tester","guided-resources",families="structure")
+  execute_validation_run(repo$root,run$operation_id,"test")
+  tables<-read_validation_tables(repo,v$version_id,cfg$config_id)$tables
+  plans<-lapply(tables,function(t)prepare_whitespace_cleaning(repo,v$version_id,cfg$config_id,t$table_id,1L,run$operation_id))
+  batch<-cleaning_review_batch(plans)
+  result<-apply_whitespace_cleaning(repo,batch,"tester","guided-two-resources")
+  derived<-read_validation_tables(repo,result$version_id,result$config_id)$tables
+  expect_identical(derived[[1]]$data$place,"coast")
+  expect_identical(derived[[2]]$data$notes,"sandy")
+  expect_equal(nrow(list_inputs(repo)),2L)
+  report<-build_cleaning_report(repo,result$version_id,result$config_id,result$operation_id)
+  expect_equal(length(unique(vapply(report$changes,`[[`,character(1),"table"))),2L)
+  expect_true(verify_input(repo,v$version_id)$ok)
+})

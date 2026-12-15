@@ -109,12 +109,12 @@ taxonomy_information_server <- function(id,repo,current_context,check_context=fu
       shiny::div(class="action-row",validation_bound_button(ns,"confirm","Confirm name source and settings",
         list(signature=signature()),is.null(current_table())||!length(positions())||!is.null(local$pending)),
         shiny::span(role="status",if(identical(local$confirmed,signature()))"Selection confirmed" else "Selection needs confirmation"))))
-    collect<-function(){
+    collect<-function(allow_unconfirmed=FALSE){
       if(!isTRUE(enabled()))return(NULL)
       check_context();ctx<-current_context();req<-prepared_request();t<-current_table()
       if(is.null(req)||is.null(t)||!identical(req$config_id,ctx$config$config_id))stop("Scientific name source table is not prepared")
       if(!is.null(local$pending))stop("Wait for the browser to acknowledge the taxon selection, then confirm it")
-      if(!identical(local$confirmed,signature()))stop("Please confirm the scientific name source and settings")
+      if(!allow_unconfirmed&&!identical(local$confirmed,signature()))stop("Please confirm the scientific name source and settings")
       ps<-positions();if(!length(ps))stop("Select scientific name columns")
       mode<-contract_enum(input$source_mode,c("values","headers"),"name source")
       optional<-function(x)if(is.null(x)||!nzchar(x))NULL else as.numeric(x)
@@ -125,27 +125,13 @@ taxonomy_information_server <- function(id,repo,current_context,check_context=fu
       list(config_id=ctx$config$config_id,config_hash=ctx$config$context_hash,workspace_revision=ctx$workspace_revision,
         preparation=req$preparation,mappings=ms,replace_table_ids=list(t$table_id))
     }
-    list(collect=collect,signature=signature,confirmed=shiny::reactive(identical(local$confirmed,signature())))
+    list(collect=collect,review_draft=function()collect(TRUE),review_confirm=function(){local$confirmed<-signature()},
+      signature=signature,confirmed=shiny::reactive(identical(local$confirmed,signature())))
   })
 }
 
 taxonomy_summary_ui <- function(s,run=NULL) {
-  ms<-Filter(function(m)identical(m$family,"taxonomy"),s$mappings)
-  shiny::tagList(shiny::p("Original names are preserved. No formatting issues detected does not confirm taxonomic correctness."),
-    lapply(ms,function(m){
-      a<-m$summary
-      if(is.null(a))return(shiny::p(m$reason))
-      title<-if(identical(m$source_mode,"headers"))"Selected taxon column headers" else
-        paste(unlist(m$policy$table$headers)[unlist(m$policy$name_positions)+1L],collapse="; ")
-      shiny::tags$section(class="taxonomy-summary",shiny::h4(title),
-        shiny::div(class="validation-counts",
-          shiny::div(shiny::strong(a$distinct_labels)," distinct original labels assessed"),
-          shiny::div(shiny::strong(a$flagged_labels)," labels with findings"),
-          shiny::div(shiny::strong(a$no_issues)," with no formatting issues detected")),
-        shiny::p(paste(a$assessed_items,m$population_unit,"assessed;",a$detected_findings,"findings;",
-          a$unassessed_structures,"structures not fully assessed;",a$omitted_findings,"finding details omitted.")),
-        shiny::p(m$reason))
-    }))
+  NULL
 }
 
 taxonomy_finding_record <- function(r,table_label) {

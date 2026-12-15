@@ -1,0 +1,10 @@
+{
+  "catalogue_version": "geographic-localities-1.1",
+  "rule_version": "1.1",
+  "rule_id": "GEO-10",
+  "default_margin_m": 100,
+  "policy": "Same declared CRS; exact reviewed name/code aliases; explicit type and parent scope; never resolve ambiguity by coordinates",
+  "margin_policy": "Review margin plus known source accuracy, documented transformation accuracy and supplied positive coordinate uncertainty; disclose unknown components",
+  "temporal_policy": "Explicit historical context remains uncertain without historical reference geometry",
+  "stations": "Not evaluated without independent station references"
+}

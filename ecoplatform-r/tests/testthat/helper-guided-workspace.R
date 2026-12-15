@@ -22,3 +22,15 @@ prepare_guided_test_run<-function(session,repo,ctx,information,families){
   }
   list(token=ctx$token,request_id=information$local$request_id)
 }
+
+# Explicitly review every prepared item before the source-bound Run event.
+confirm_guided_workspace_review<-function(session,review,token){
+  ids<-vapply(review$model(),`[[`,character(1),'id')
+  for(id in ids){
+    session$setInputs(review_select=list(token=token,id=id))
+    item<-review$selected()
+    if(!isTRUE(item$valid))stop(item$reason)
+    if(!isTRUE(item$automatic))session$setInputs(review_confirm=list(token=token,id=item$id,signature=item$signature))
+  }
+  if(!isTRUE(review$ready()))stop('The prepared review is not ready to run')
+}

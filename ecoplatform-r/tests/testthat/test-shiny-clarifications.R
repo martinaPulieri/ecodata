@@ -1,4 +1,5 @@
 test_that("Shiny drafts, cancel and explicit approval are separate actions", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,value\n03/04/2020,NA\n"))
   rid<-f$v$resource_ids[1]
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -31,6 +32,7 @@ test_that("Shiny drafts, cancel and explicit approval are separate actions", {
 })
 
 test_that("Shiny cannot approve a draft after switching context or operator", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   f<-full_fixture(repo,write_fixture("date\n2020\n"))
   other<-full_fixture(repo,write_fixture("date\n2021\n"))

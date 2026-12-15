@@ -1,4 +1,5 @@
 test_that("long role selectors feed one review box per type and QUDT sees saved pairs", {
+  local_workspace_tasks()
   x<-unit_fixture("measurementType,measurementValue,measurementUnit\nlength,12,mm\nweight,<0.5,g\nlength,15,cm\nlength,16,\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="long-pairing",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -28,6 +29,7 @@ test_that("long role selectors feed one review box per type and QUDT sees saved 
 })
 
 test_that("wide pair rows keep unit fields out of navigation and edits invalidate confirmation", {
+  local_workspace_tasks()
   x<-unit_fixture("a,b,unitA,unitB\n1,2,mm,g\n3,4,cm,kg\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="wide-pairing",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -53,6 +55,7 @@ test_that("wide pair rows keep unit fields out of navigation and edits invalidat
 })
 
 test_that("long layout without a type reopens with its original pairing", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n1,mm\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="column",position=1),confirmation=unit_confirm());m$setup_layout<-"long"
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -67,6 +70,7 @@ test_that("long layout without a type reopens with its original pairing", {
 })
 
 test_that("explicit unit roles retire a previously misclassified unit-field measurement", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n12,mm\n")
   maps<-list(new_unit_source_mapping(x$table,0,list(kind="column",position=1),confirmation=unit_confirm()),
     new_unit_source_mapping(x$table,1,list(kind="unknown"),confirmation=unit_confirm()))
@@ -84,6 +88,7 @@ test_that("explicit unit roles retire a previously misclassified unit-field meas
 })
 
 test_that("changed setup pairings from stale saved sources require fresh confirmation", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unitA,unitB\n1,mm,cm\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="column",position=1),confirmation=unit_confirm())
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -103,6 +108,7 @@ test_that("changed setup pairings from stale saved sources require fresh confirm
 })
 
 test_that("review edits cannot save a unit column as another selected measurement", {
+  local_workspace_tasks()
   x<-unit_fixture("a,b\n1,2\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="role-collision",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -115,6 +121,7 @@ test_that("review edits cannot save a unit column as another selected measuremen
 })
 
 test_that("wide to long replacement preserves untouched shared fields and original revisions", {
+  local_workspace_tasks()
   x<-unit_fixture("a,b,type,unit\n1,2,length,mm\n3,4,weight,g\n")
   m<-new_unit_source_mapping(x$table,c(0,1),list(kind="manual",expression="mm",reference="Original protocol"),confirmation=unit_confirm())
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -135,6 +142,7 @@ test_that("wide to long replacement preserves untouched shared fields and origin
 })
 
 test_that("changing the type role uses the new column even when type labels overlap", {
+  local_workspace_tasks()
   x<-unit_fixture("typeA,typeB,value,unit\nlength,weight,1,mm\nweight,length,2,g\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="type-role-change",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -153,6 +161,7 @@ test_that("changing the type role uses the new column even when type labels over
 })
 
 test_that("invalid pairing edits and reversion do not revive confirmation", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n1,mm\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="invalid-revert",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -169,6 +178,7 @@ test_that("invalid pairing edits and reversion do not revive confirmation", {
 })
 
 test_that("abandoned setup supersessions cannot remove a field omitted from the final plan", {
+  local_workspace_tasks()
   x<-unit_fixture("a,b,type,unit\n1,2,length,mm\n3,4,weight,g\n")
   a<-new_unit_source_mapping(x$table,0,list(kind="manual",expression="mm",reference="A"),confirmation=unit_confirm());a$setup_layout<-"wide"
   b<-new_unit_source_mapping(x$table,1,list(kind="manual",expression="g",reference="B"),confirmation=unit_confirm());b$setup_layout<-"wide"
@@ -189,6 +199,7 @@ test_that("abandoned setup supersessions cannot remove a field omitted from the 
 })
 
 test_that("archive member visits cannot reuse cached source inputs or reviewer provenance", {
+  local_workspace_tasks()
   x<-unit_fixture("length_mm\n12\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="header",expression="mm"),confirmation=unit_confirm())
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -209,6 +220,7 @@ test_that("archive member visits cannot reuse cached source inputs or reviewer p
 })
 
 test_that("clearing a restored measurement-type subset selects all types", {
+  local_workspace_tasks()
   x<-unit_fixture("type,value,unit\nlength,1,mm\nweight,2,g\n,3,kg\n")
   m<-new_unit_source_mapping(x$table,1,list(kind="column",position=2),scope=list(type_position=0,type_value="length"),confirmation=unit_confirm());m$setup_layout<-"long"
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -223,6 +235,7 @@ test_that("clearing a restored measurement-type subset selects all types", {
 })
 
 test_that("pairing selectors render their bound roles and explicit empty-selection state", {
+  local_workspace_tasks()
   x<-unit_fixture("type,value,unit\nlength,1,mm\n,2,g\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="render-pairing",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -238,6 +251,7 @@ test_that("pairing selectors render their bound roles and explicit empty-selecti
 })
 
 test_that("changing type columns does not reinterpret an old ordinal type subset", {
+  local_workspace_tasks()
   x<-unit_fixture("typeA,typeB,value,unit\nlength,weight,1,mm\nweight,length,2,g\n")
   m<-new_unit_source_mapping(x$table,2,list(kind="column",position=3),scope=list(type_position=0,type_value="length"),confirmation=unit_confirm());m$setup_layout<-"long"
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -250,6 +264,7 @@ test_that("changing type columns does not reinterpret an old ordinal type subset
 })
 
 test_that("reviewing a type subset preserves saved associations for unselected types", {
+  local_workspace_tasks()
   x<-unit_fixture("type,value,unit\nlength,1,mm\nweight,2,g\n")
   maps<-lapply(c("length","weight"),function(type){m<-new_unit_source_mapping(x$table,1,list(kind="column",position=2),
     scope=list(type_position=0,type_value=type),confirmation=unit_confirm());m$setup_layout<-"long";m})

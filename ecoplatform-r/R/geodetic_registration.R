@@ -84,6 +84,7 @@ geographic_place_assessment <- function(coordinate,value,reference,kind="localit
     !identical(sf::st_crs(layer)$epsg,epsg)||!all(c("kind","name","code")%in%names(layer)))
     return(check("not_evaluated",paste0(kind,"_reference_unavailable_in_declared_datum")))
   if(projected&&!identical(sf::st_crs(layer)$units_gdal,"metre"))return(check("not_evaluated","reference_units_unsupported"))
+  if(kind=="country"&&!any(layer$kind=="country"))return(check("not_evaluated","country_reference_unavailable_in_declared_datum"))
   if(!all(sf::st_is_valid(layer)%in%TRUE)||any(sf::st_is_empty(layer))||
     !all(as.character(sf::st_geometry_type(layer))%in%c("POLYGON","MULTIPOLYGON")))return(check("not_evaluated","reference_geometry_invalid"))
   candidates<-which(layer$kind==kind&(geographic_key(layer$name)==geographic_key(value)|

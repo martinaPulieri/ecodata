@@ -2,6 +2,34 @@
 read_stop <- function(status, message) stop(structure(list(message=message,call=NULL),
   class=c(paste0("ecodata_read_",status),"error","condition")))
 
+# A worker owns this cache, never a Shiny session or a persisted preparation.
+# Defer bytes/decompression as well as parsing until a compatible slot misses.
+# Failed reads remain retryable; ordinary R copy-on-modify protects cached data.
+read_cached_validation_table <- function(cache,context,member,read,cancelled) {
+  if(is.null(cache)||is.null(context))return(read())
+  key<-paste0(context$resource_id,":",if(is.null(member))"table" else member)
+  if(exists(key,envir=cache,inherits=FALSE)) {
+    entry<-get(key,envir=cache,inherits=FALSE)
+    if(identical(entry$context,context)) {
+      if(cancelled())read_stop("cancelled","Reading cancelled before table scan")
+      return(entry$table)
+    }
+    rm(list=key,envir=cache)
+  }
+  table<-read()
+  if(table$status%in%c("complete","limited")&&!is.null(table$data))
+    assign(key,list(context=context,table=table),envir=cache)
+  table
+}
+
+discard_validation_resource_cache <- function(cache,resource_id) {
+  if(is.null(cache))return(invisible(NULL))
+  keys<-ls(envir=cache,all.names=TRUE)
+  keys<-keys[startsWith(keys,paste0(resource_id,":"))]
+  if(length(keys))rm(list=keys,envir=cache)
+  invisible(NULL)
+}
+
 empty_validation_table <- function(version_id, resource_id, member=NULL, status="unreadable", reason="", declaration=NULL) {
   list(version_id=version_id,resource_id=resource_id,
     table_id=paste0(resource_id,":",if(is.null(member))"table" else member),member=member,
@@ -61,19 +89,27 @@ read_validation_tables <- function(repo,version_id,config_id,max_table_bytes=50*
   if(!is.function(cancelled))stop("cancelled must be a function")
   cancel <- function(){flag<-cancelled();if(!is.logical(flag)||length(flag)!=1L||is.na(flag))stop("Invalid cancellation flag");flag}
   verified <- verify_input(repo,version_id);resources<-verified$resources
+  cache<-repo$table_preparation_cache
   if(!is.null(config$validation_spec))validate_validation_spec(config$validation_spec,version_id,resources$resource_id)
   tables<-list();resource_outcomes<-list()
   for(i in seq_len(nrow(resources))) {
     resource<-resources[i,,drop=FALSE];rid<-resource$resource_id
+    cache_context<-list(version_id=version_id,config_id=config_id,config_hash=config$context_hash,
+      resource_id=rid,source_sha256=resource$sha256,workspace_revision=revision,limits=limits)
+    if(!isTRUE(resource$ok))discard_validation_resource_cache(cache,rid)
     result<-tryCatch({
       if(!resource$ok)stop("Input resource integrity verification failed")
       ext<-tolower(tools::file_ext(resource$original_name))
       if(is_standalone_table(resource$original_name)) {
         if(cancel())read_stop("cancelled","Reading cancelled before resource")
         if(resource$size_bytes>limits$max_table_bytes)read_stop("limited","Table exceeds full-read byte quota")
-        bytes<-readBin(resource$owned_path,"raw",n=limits$max_table_bytes+1)
-        list(tables=list(read_full_table(bytes,version_id,rid,NULL,config$parsers[[rid]],limits,cancel)),reason="Standalone delimited table")
-      } else if(ext=="zip") read_validation_archive(resource$owned_path,version_id,rid,limits,cancel,config)
+        table<-read_cached_validation_table(cache,cache_context,NULL,function() {
+          bytes<-readBin(resource$owned_path,"raw",n=limits$max_table_bytes+1)
+          read_full_table(bytes,version_id,rid,NULL,config$parsers[[rid]],limits,cancel)
+        },cancel)
+        list(tables=list(table),reason="Standalone delimited table")
+      } else if(ext=="zip") read_validation_archive(resource$owned_path,version_id,rid,limits,cancel,config,
+        table_cache=cache,cache_context=cache_context)
       else list(tables=list(empty_validation_table(version_id,rid,status="unsupported",reason="Unsupported input format")),reason="Unsupported input format")
     },error=function(e)list(tables=list(empty_validation_table(version_id,rid,
       status=if(inherits(e,"ecodata_read_limited"))"limited" else if(inherits(e,"ecodata_read_cancelled"))"cancelled" else "unreadable",
@@ -83,6 +119,10 @@ read_validation_tables <- function(repo,version_id,config_id,max_table_bytes=50*
   }
   # A concurrent external modification invalidates only that resource's views.
   after<-verify_input(repo,version_id)$resources
+  for(rid in resources$resource_id) {
+    current<-after[after$resource_id==rid,,drop=FALSE]
+    if(!nrow(current)||!isTRUE(current$ok))discard_validation_resource_cache(cache,rid)
+  }
   for(i in seq_along(tables)) {
     current<-after[after$resource_id==tables[[i]]$resource_id,,drop=FALSE]
     if(!nrow(current)||!current$ok)tables[[i]]<-empty_validation_table(version_id,tables[[i]]$resource_id,
@@ -93,6 +133,12 @@ read_validation_tables <- function(repo,version_id,config_id,max_table_bytes=50*
     resource_outcomes[[i]]$integrity_ok<-resource_outcomes[[i]]$integrity_ok&&nrow(current)==1L&&isTRUE(current$ok)
   }
   assert_workspace_active(repo,version_id,revision)
+  # Retain only small reading facts for downstream selection. Reuse this read;
+  # table counts never come from finding counts or cell-assessment populations.
+  if(!is.null(cache))attr(cache,"source_inventory")<-lapply(tables,function(t)list(
+    table_id=t$table_id,resource_id=t$resource_id,member=t$member,status=t$status,
+    row_count=t$population_count,settings_pending=isTRUE(t$settings_pending)||
+      clarification_parser_pending(config,t$resource_id),reason=t$reason))
   list(contract_version="validation-preparation-1.0",version_id=version_id,config_id=config_id,
     config_hash=config$context_hash,workspace_revision=revision,configuration=config,
     tables=unname(tables),resources=resource_outcomes,limits=limits,scientific_checks_executed=FALSE)

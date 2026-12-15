@@ -167,16 +167,23 @@ complete_detection_prefix <- function(text, quote) {
   # strsplit() then pads the token vector with phantom empty characters.
   Encoding(text) <- "UTF-8"
   chars <- strsplit(text, "", fixed = TRUE)[[1]]
+  n<-length(chars)
+  if(!n)return("")
+  has_quote<-nzchar(quote)
+  special<-c("\r","\n",if(has_quote)quote else character())
   quoted <- FALSE
   last <- 0L
-  i <- 1L
-  while (i <= length(chars)) {
-    ch <- chars[i]
-    if (nzchar(quote) && ch == quote) {
-      if (quoted && i < length(chars) && chars[i + 1L] == quote) { i <- i + 2L; next }
-      quoted <- !quoted
-    } else if (!quoted && ch %in% c("\r", "\n")) last <- i
-    i <- i + 1L
+  skip_until<-0L
+  for(first in seq.int(1L,n,by=65536L)) {
+    positions<-lexical_event_positions(chars,first,min(n,first+65535L),special)
+    for(i in positions) {
+      if(i<=skip_until)next
+      ch <- chars[i]
+      if (has_quote && ch == quote) {
+        if (quoted && i < n && chars[i + 1L] == quote) {skip_until<-i+1L;next}
+        quoted <- !quoted
+      } else if (!quoted && ch %in% c("\r", "\n")) last <- i
+    }
   }
   if (last) substr(text, 1L, last) else ""
 }

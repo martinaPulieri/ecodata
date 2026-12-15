@@ -1,4 +1,5 @@
 test_that("categorical menus appear from prepared tables without load, save or preview actions", {
+  local_workspace_tasks()
   x<-unit_fixture("habitat,code\nmarine,01\nMarine,1\n")
   request<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families="categories")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
@@ -24,6 +25,7 @@ test_that("categorical menus appear from prepared tables without load, save or p
 })
 
 test_that("controlled vocabulary with an empty key saves an explicit limitation and runs inventory", {
+  local_workspace_tasks()
   x<-unit_fixture("habitat\nmarine\nMarine\n")
   req<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families="categories")
   draft<-list(config_id=x$f$cfg$config_id,config_hash=x$f$cfg$context_hash,workspace_revision=0L,
@@ -54,6 +56,7 @@ test_that("controlled vocabulary with an empty key saves an explicit limitation 
 })
 
 test_that("Run checks saves date and categorical selections once and validates that revision", {
+  local_workspace_tasks()
   x<-unit_fixture("date,habitat\n2020-03-15,marine\n2020-03-16,Marine\n")
   request<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families=c("dates","categories"))
   testthat::with_mocked_bindings({
@@ -88,6 +91,7 @@ test_that("Run checks saves date and categorical selections once and validates t
 })
 
 test_that("categorical-only Run saves and validates either dictionary mode", {
+  local_workspace_tasks()
   withr::with_envvar(c(ECOPORTAL_API_KEY=""),{
     for(mode in c("none","controlled")){
       x<-unit_fixture("habitat\nmarine\nMarine\n")
@@ -119,6 +123,7 @@ test_that("categorical-only Run saves and validates either dictionary mode", {
 })
 
 test_that("unselected categorical drafts are ignored and invalid selections save nothing", {
+  local_workspace_tasks()
   x<-unit_fixture("habitat\nmarine\n")
   req<-prepare_date_information(x$repo,x$f$v$version_id,x$f$cfg$config_id,families="categories")
   bad<-list(config_id=x$f$cfg$config_id,config_hash=x$f$cfg$context_hash,workspace_revision=0L,

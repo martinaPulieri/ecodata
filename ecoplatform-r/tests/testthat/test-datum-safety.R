@@ -1,4 +1,5 @@
 test_that("compatible locality references are pinned and invalidated before result commit", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("x,y,locality\n1765000,4995000,Caleri\n"))
   request<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   cfg<-save_geographic_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,
@@ -30,6 +31,7 @@ test_that("compatible locality references are pinned and invalidated before resu
 })
 
 test_that("date and projected selections share one revision and one idempotent Run", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("x,y,locality,date\n1765000,4995000,Caleri,2020-03-15\n"))
   immediate<-function(repo,context){r<-prepare_date_information(repo,context$version_id,context$config$config_id,context$workspace_revision)
     list(is_alive=function()FALSE,get_result=function()r,kill=function()NULL)}
@@ -45,6 +47,7 @@ test_that("date and projected selections share one revision and one idempotent R
       p<-geography_information$prefix(tid)
       v<-list(count=1,`1_label`="sampling",`1_x`="0",`1_y`="1",`1_locality`="2",`1_crs_value`="EPSG:3003")
       do.call(session$setInputs,stats::setNames(v,paste0(p,names(v))))
+      confirm_guided_workspace_review(session,guided_review,current_context()$token)
       click<-list(token=current_context()$token,request_id=date_information$local$request_id)
       session$setInputs(validation_families=c("dates","geography"),date_run=click)
       runs<-list_validation_runs(repo)
@@ -64,12 +67,14 @@ test_that("date and projected selections share one revision and one idempotent R
 })
 
 test_that("explicit datum names and conflicting zone headers never select a contradictory suggestion", {
+  local_workspace_tasks()
   expect_equal(datum_suggestion("GAUSS BOAGA OVEST X",list(geodeticDatum="WGS 84"))$value,"EPSG:4326")
   expect_equal(datum_suggestion("GAUSS BOAGA OVEST X",list(crs="Unspecified regional datum"))$value,"")
   expect_equal(datum_suggestion(c("GAUSS BOAGA OVEST X","GAUSS BOAGA EST X"))$value,"")
 })
 
 test_that("projected country screening retains historical, overlap and disputed safeguards", {
+  local_workspace_tasks()
   coordinate<-projected_coordinate_assessment("1765000","4995000","EPSG:3003")
   layer<-sf::st_sf(kind=c("country","country"),name=c("Alpha","Beta"),code=c("AA","BB"),
     geometry=sf::st_sfc(geographic_square(1760000,4990000,1770000,5000000),geographic_square(1760000,4990000,1770000,5000000),crs=3003))
@@ -92,6 +97,7 @@ test_that("projected country screening retains historical, overlap and disputed 
 })
 
 test_that("unrelated projected reference failures preserve a saved WGS84 country outcome", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","unrelated-reference",families="geography",
     reference_root=ref$root,reference_manifest=ref$path)
@@ -102,6 +108,7 @@ test_that("unrelated projected reference failures preserve a saved WGS84 country
 })
 
 test_that("projected diagnostics use the original X/Y component names", {
+  local_workspace_tasks()
   result<-projected_coordinate_assessment("","2","EPSG:3003")
   expect_equal(result$checks[["GEO-02"]]$details$missing_components,list("x"))
   expect_named(result$checks[["GEO-03"]]$details,c("x","y"))
@@ -110,6 +117,7 @@ test_that("projected diagnostics use the original X/Y component names", {
 })
 
 test_that("locality geography uses spherical distances without conversion", {
+  local_workspace_tasks()
   coordinate<-check_coordinate_pair("2","2",crs="EPSG:4326")
   ref<-list(layers=list(places_4326=sf::st_sf(kind="locality",name="Alpha",code="",
     geometry=sf::st_sfc(geographic_square(0,0,10,10),crs=4326))),available=list(places_4326=TRUE))
@@ -117,6 +125,7 @@ test_that("locality geography uses spherical distances without conversion", {
 })
 
 test_that("Run retains geographic drafts from every visited archive table", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive(core="x,y,locality\n1765000,4995000,Caleri\n",extension="x,y,locality\n1766000,4996000,Caleri\n"))
   immediate<-function(repo,context){r<-prepare_date_information(repo,context$version_id,context$config$config_id,context$workspace_revision)
     list(is_alive=function()FALSE,get_result=function()r,kill=function()NULL)}
@@ -140,6 +149,7 @@ test_that("Run retains geographic drafts from every visited archive table", {
 })
 
 test_that("re-registering an existing group preserves its environment assessment", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo)
   immediate<-function(repo,context){r<-prepare_date_information(repo,context$version_id,context$config$config_id,context$workspace_revision)
     list(is_alive=function()FALSE,get_result=function()r,kill=function()NULL)}

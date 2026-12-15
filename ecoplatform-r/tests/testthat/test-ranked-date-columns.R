@@ -2,6 +2,7 @@ date_rank_fields<-function(headers,values)lapply(seq_along(headers),function(i)
   c(list(position=i-1L,header=headers[[i]]),infer_date_format(values[[i]])))
 
 test_that("column ranking combines independent clues without confusing format ambiguity and column evidence", {
+  local_workspace_tasks()
   fields<-date_rank_fields(c("id","sampling_date","mystery","eventDate","metadata","month_bucket","date_other","year"),
     list(c("2011","2012"),c("bad","NA"),c("2011-04-03","2011-05-04"),
       c("03/04/2011","05/06/2011"),c("notes","notes"),c("2011-04","2011-05"),
@@ -20,6 +21,7 @@ test_that("column ranking combines independent clues without confusing format am
 })
 
 test_that("ranking uses sample support and stable positional ties while preserving duplicate and blank headers", {
+  local_workspace_tasks()
   fields<-date_rank_fields(c("","duplicate","duplicate","elsewhere"),
     list(c("2011-04-03","bad"),c("2011-04-03","2011-05-04"),
       c("2011-04-03","2011-05-04"),c("2011-04-03","","")))
@@ -33,6 +35,7 @@ test_that("ranking uses sample support and stable positional ties while preservi
 })
 
 test_that("prepared suggestions reach Shiny in ranked groups with all columns selectable and no automatic declaration", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   f<-full_fixture(repo,write_fixture("notes,col_17,sampling_date,id\nalpha,2011-04-03,03/04/2011,001\nbeta,2011-05-04,05/06/2011,002\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
@@ -64,6 +67,7 @@ test_that("prepared suggestions reach Shiny in ranked groups with all columns se
 })
 
 test_that("ranked choices restore a saved manual field even when it is not suggested", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("notes,eventDate\nnot a date,2011-04-03\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   saved<-save_date_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,

@@ -120,7 +120,7 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
       shiny::selectInput(ns("clarify_core"),"Main table key",c("Select"="",column_choices(core$schema)),selected=as.character(core_selected)),
       shiny::selectInput(ns("clarify_reference"),"Reference key",c("Select"="",column_choices(ext$schema)),selected=as.character(ext_selected)))
   })
-  shiny::observeEvent(input$clarify_suggest,attempt(function() {
+  shiny::observeEvent(input$clarify_suggest,attempt(target="clarify_suggest",function() {
     check_form();q<-current_question()
     shiny::req(length(q$suggestions))
     suggestion<-q$suggestions[[1]]
@@ -149,7 +149,7 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
     local$draft<-NULL
     tell("Suggestion copied to the draft. Complete the answer, review it and explicitly approve it.","info")
   }))
-  shiny::observeEvent(input$clarify_review,attempt(function() {
+  shiny::observeEvent(input$clarify_review,attempt(target="clarify_review",function() {
     check_form();q<-current_question()
     position<-function(value) {
       if(is.null(value)||!grepl("^(0|[1-9][0-9]*)$",value))stop("Select a column")
@@ -186,9 +186,9 @@ workspace_clarifications <- function(input,output,session,repo,current_context,
   }))
   shiny::observeEvent(input$clarify_cancel,{
     local$draft<-NULL;shiny::removeModal(session=session)
-    tell("Draft cancelled. No answer applied.","info")
+    tell("Draft cancelled. No answer applied.","info","clarify_cancel")
   })
-  shiny::observeEvent(input$clarify_approve,attempt(function() {
+  shiny::observeEvent(input$clarify_approve,attempt(target="clarify_approve",function() {
     ctx<-check_form();draft<-local$draft
     if(is.null(draft))stop("No answer awaiting approval")
     if(!identical(workspace_actor(input),draft$actor_id))stop("The operator has changed: review the answer")

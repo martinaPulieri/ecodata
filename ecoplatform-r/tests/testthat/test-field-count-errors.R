@@ -3,6 +3,7 @@ capture_field_count_error <- function(text, header=TRUE, parser=default_parser("
 }
 
 test_that("field-count errors identify the first bad record and its expected width", {
+  local_workspace_tasks()
   error <- capture_field_count_error('id,value\n001,ok\nBzs_F6,1,91\nsecond,extra,value\n')
   expect_s3_class(error,"ecodata_field_count_error")
   expect_equal(error$line_start,3L)
@@ -24,6 +25,7 @@ test_that("field-count errors identify the first bad record and its expected wid
 })
 
 test_that("physical line ranges distinguish quoted multiline fields from data records", {
+  local_workspace_tasks()
   for(separator in c("\n","\r\n","\r")) {
     text <- paste0('id,value',separator,'001,"line1',separator,'line2"',separator,
       'bad,"three',separator,'lines",extra',separator)
@@ -40,6 +42,7 @@ test_that("physical line ranges distinguish quoted multiline fields from data re
 })
 
 test_that("headerless width and first-field previews are explicit and safely bounded", {
+  local_workspace_tasks()
   error <- capture_field_count_error('001,ok\nbad\n',header=FALSE)
   expect_equal(error$data_record,2L)
   expect_equal(error$line_start,2L)
@@ -52,6 +55,7 @@ test_that("headerless width and first-field previews are explicit and safely bou
 })
 
 test_that("UTF16 and non-BMP text retain accurate error line numbers", {
+  local_workspace_tasks()
   text <- 'id,value\r\n001,"caf\u00e9\U0001F41F\r\nsecond"\r\nbad,one,extra'
   bytes <- iconv(text,from="UTF-8",to="UTF-16LE",toRaw=TRUE)[[1]]
   parser <- default_parser("sample.csv"); parser$encoding <- "UTF-16LE"
@@ -67,6 +71,7 @@ test_that("UTF16 and non-BMP text retain accurate error line numbers", {
 })
 
 test_that("the same diagnostic reaches preview, validation coverage and Shiny safely", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo,write_fixture('id,value\n<script>,1,2\n'))
   before <- get_input(repo,f$v$version_id)$resources$sha256
   preview <- inspect_input(f$v$version_id,f$cfg$config_id,repo)

@@ -15,6 +15,7 @@ date_pattern_match <- function(values, pattern) {
       collapse = pattern$separator), value))
   }
   if (kind == "partial") return(full(if (pattern$format == "YYYY") "[0-9]{4}" else "[0-9]{4}-[0-9]{2}", value))
+  if(kind=="timestamp"&&!is.null(pattern$expression))return(full(pattern$expression,value))
   if (kind == "timestamp") return(full(paste0("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}",
     if(identical(pattern$timezone,"unspecified"))"" else "Z"),value))
   if (kind == "interval") return(full("[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{4}-[0-9]{2}-[0-9]{2}", value))
@@ -53,6 +54,12 @@ date_execution_context <- function(input, mapping) {
   spec <- input$configuration$validation_spec
   if (is.null(spec)) spec <- new_validation_spec(pattern_version = "date-patterns-1.0")
   spec$date_mappings <- list(mapping); spec$linkage_mappings <- list()
+  approved<-cleaning_date_override_index(input$configuration,mapping)
+  if(length(ls(approved,all.names=TRUE))) {
+    targets<-unique(vapply(as.list(approved),function(cell)if(is.null(cell$pattern_id))"ymd-dash" else cell$pattern_id,character(1)))
+    if("timestamp-preserved"%in%targets)spec$patterns<-catalogue_snapshot(date_patterns("date-patterns-1.4"))
+    spec$enabled_patterns<-as.list(unique(c(unlist(spec$enabled_patterns),targets)))
+  }
   resources <- Filter(function(r) identical(r$resource_id, mapping$table$resource_id), input$resources)
   context <- list(contract_version = "validation-contracts-1.0", version_id = input$version_id,
     config_id = input$config_id, config_hash = input$config_hash, workspace_revision = input$workspace_revision,
@@ -108,20 +115,26 @@ evaluate_date_mapping <- function(input, prerequisite, limits, cancelled, progre
     n <- table$population_count
     if (n > limits$max_output_rows) return(blocked("limited", "Whole-run date output row quota exceeded; no partial mapping results retained"))
     rows <- vector("list",n)
+    overrides<-cleaning_date_override_index(input$configuration,mapping)
+    classification_spec<-if(is.null(input$configuration$validation_spec))new_validation_spec(pattern_version="date-patterns-1.0") else input$configuration$validation_spec
     for(batch in validation_row_batches(n)) {
       poll_linkage_cancellation(cancelled)
       rows[batch] <- lapply(batch, function(i) {
         if ((i - 1L) %% 128L == 0L) poll_linkage_cancellation(cancelled)
         values <- date_row_values(table, mapping, i)
-        match <- classify_date_values(values, mapping, context$validation_spec)
-        date_result_from_validated(context, mapping$mapping_id, i, values, match$status, match$candidates)
+        canonical<-cleaning_date_row_pattern(i,values,overrides)
+        match <- if(!is.null(canonical))list(status="recognised",candidates=canonical) else
+          classify_date_values(values,mapping,classification_spec)
+        date_result_from_validated(context,mapping$mapping_id,i,values,match$status,match$candidates,
+          reason=if(!is.null(canonical))cleaning_date_reason(canonical) else "")
       })
       progress(paste("Dates:",max(batch),"/",n,"rows assessed for",mapping$mapping_id))
     }
     summary <- summarise_date_results(context, mapping$mapping_id, rows, n, cancelled)
     ids <- as.character(unlist(context$validation_spec$enabled_patterns))
     counts <- stats::setNames(as.list(integer(length(ids))), ids)
-    for (row in rows) for (candidate in row$candidates) counts[[candidate$pattern_id]] <- counts[[candidate$pattern_id]] + 1L
+    for (row in rows) for (candidate in row$candidates) counts[[candidate$pattern_id]] <-
+      (if(is.null(counts[[candidate$pattern_id]]))0L else counts[[candidate$pattern_id]]) + 1L
     checks <- lapply(rules, function(rule) {
       population <- if (rule == "TMP-02") n - summary$counts$missing else n
       new_check_result(context, rule, mapping$table$table_id, "applicable", "completed", population, population)
@@ -168,7 +181,8 @@ evaluate_date_preparation <- function(input, mapping_id = NULL, cancelled = func
     remaining$max_output_rows <- remaining$max_output_rows - length(mappings[[i]]$rows)
   }
   finish_date_evaluation(list(contract_version = "date-evaluation-1.0", engine_version =
-    if(identical(input$configuration$validation_spec$patterns$version,"date-patterns-1.3")) "lexical-dates-1.2" else "lexical-dates-1.1",
+    if(identical(input$configuration$validation_spec$patterns$version,"date-patterns-1.4")) "lexical-dates-1.3" else
+      if(identical(input$configuration$validation_spec$patterns$version,"date-patterns-1.3")) "lexical-dates-1.2" else "lexical-dates-1.1",
     calendar_validation = FALSE, value_conversion = FALSE, version_id = input$version_id,
     config_id = input$config_id, config_hash = input$config_hash, requested_mapping_id = mapping_id,
     rules_source = if (is.null(input$configuration$validation_spec)) "application_defaults" else "configuration",

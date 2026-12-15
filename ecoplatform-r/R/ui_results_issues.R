@@ -114,7 +114,8 @@ results_issue_table <- function(records, run, summary) {
         shiny::tags$td(shiny::strong(results_issue_name(entry,run,summary)),
           shiny::span(class=paste("issue-severity",if(severity%in%c("error","critical"))"results-error" else if(severity=="warning")"results-warning" else ""),
             if(identical(r$rule_id,"CAT-06"))"Review suggested" else severity),
-          shiny::span(class="issue-check-name",validation_family_label(family))),
+          shiny::span(class="issue-check-name",if(family=="dates" || (family=="calendar" && identical(assessment$format_status,"mismatch")))
+            "Format check" else if(family=="calendar")"Calendar check" else validation_family_label(family))),
         shiny::tags$td(if(family=="categories"&&!is.null(r$comparison_values))shiny::span(class="issue-value-label","Flagged value"),
           shiny::tags$pre(class="issue-original",original),
           shiny::p(class="issue-source",paste(Filter(nzchar,c(table_label,location,field)),collapse=" · ")),

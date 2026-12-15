@@ -39,7 +39,7 @@ coordinate_component <- function(raw,decimal_mark,markers) {
 }
 
 coordinate_assessment <- function(id,outcome,reason,severity=NULL,details=list())
-  list(rule_id=id,rule_version="1.0",outcome=outcome,reason=reason,severity=severity,details=details)
+  list(rule_id=id,rule_version=if(id=="GEO-10")"1.1" else "1.0",outcome=outcome,reason=reason,severity=severity,details=details)
 
 coordinate_degree_crs <- function(crs,rules) {
   if(is.null(crs)||!nzchar(coordinate_trim(crs)))return(list(status="missing",original=crs,reason="missing_crs"))

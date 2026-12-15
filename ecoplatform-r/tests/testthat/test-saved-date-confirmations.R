@@ -8,6 +8,7 @@ date_receipt_fixture<-function(request,declarations,actor="tester",request_id="r
 }
 
 test_that("confirmed positional columns and exact formats persist with separate events and source identity", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,date,month,year\n03/04/2011,2011-04-03,04,2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id);tid<-request$preparation$tables[[1]]$table_id
   declarations<-list(list(table_id=tid,columns=c(value=0),pattern_id="dmy-slash"),
@@ -43,6 +44,7 @@ test_that("confirmed positional columns and exact formats persist with separate 
 })
 
 test_that("mismatched or incomplete confirmation evidence is rejected without creating a revision", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("first,second\n03/04/2011,2011-04-03\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   ds<-list(list(table_id=request$preparation$tables[[1]]$table_id,columns=c(value=0),pattern_id="dmy-slash"))
@@ -63,6 +65,7 @@ test_that("mismatched or incomplete confirmation evidence is rejected without cr
 })
 
 test_that("editing one table preserves other saved selections and removes deselected receipts", {
+  local_workspace_tasks()
   repo<-new_test_repo();v<-register_input(c(write_fixture("first,second\n2011-04-03,03/04/2011\n"),
     write_fixture("date\n15/03/2011\n")),list(title="Two saved sources"),repo)
   cfg<-make_config(repo,v$version_id);request<-prepare_date_information(repo,v$version_id,cfg$config_id)
@@ -91,6 +94,7 @@ test_that("editing one table preserves other saved selections and removes desele
 })
 
 test_that("guided Run saves selected formats without inventing legacy confirmation events", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n03/04/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   launch<-function(repo,id)execute_validation_run(repo$root,id,"saved-date-confirmation-test")
@@ -120,6 +124,7 @@ test_that("guided Run saves selected formats without inventing legacy confirmati
 })
 
 test_that("a new session reloads durable manual choices as editable unconfirmed drafts", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("notes,date\ntext,03/04/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   ds<-list(list(table_id=request$preparation$tables[[1]]$table_id,columns=c(value=1),pattern_id="mdy-slash"))
@@ -144,6 +149,7 @@ test_that("a new session reloads durable manual choices as editable unconfirmed 
 })
 
 test_that("explicitly clearing the last table selection removes mappings and receipts without altering history", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n03/04/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id);tid<-request$preparation$tables[[1]]$table_id
   ds<-list(list(table_id=tid,columns=c(value=0),pattern_id="dmy-slash"))
@@ -160,6 +166,7 @@ test_that("explicitly clearing the last table selection removes mappings and rec
 })
 
 test_that("geography-only Run preserves unselected saved dates while saving geography", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("latitude,longitude,date\n45.5,12.5,03/04/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id);tid<-request$preparation$tables[[1]]$table_id
   ds<-list(list(table_id=tid,columns=c(value=2),pattern_id="dmy-slash"))
@@ -188,6 +195,7 @@ test_that("geography-only Run preserves unselected saved dates while saving geog
 })
 
 test_that("saving confirmation evidence rejects request headers that disagree with source bytes", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n03/04/2011\n05/06/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   ds<-list(list(table_id=request$preparation$tables[[1]]$table_id,columns=c(value=0),pattern_id="dmy-slash"))

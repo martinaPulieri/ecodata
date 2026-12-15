@@ -1,4 +1,5 @@
 test_that("geography submission freezes only the small reference manifest", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   testthat::with_mocked_bindings({
     op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-freeze",families="geography",
@@ -7,7 +8,7 @@ test_that("geography submission freezes only the small reference manifest", {
     expect_equal(run$frozen$geographic_reference$manifest$reference_id,"synthetic-execution-1.0")
     expect_match(run$frozen$geographic_reference$manifest_hash,"^[a-f0-9]{64}$")
     expect_equal(run$status,"queued")
-    expect_equal(DBI::dbGetQuery(repo$con,"PRAGMA user_version")[[1]],3L)
+    expect_equal(DBI::dbGetQuery(repo$con,"PRAGMA user_version")[[1]],4L)
     again<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-freeze",families="geography",
       reference_root=ref$root,reference_manifest=ref$path)
     expect_equal(again$operation_id,op$operation_id)
@@ -15,6 +16,7 @@ test_that("geography submission freezes only the small reference manifest", {
 })
 
 test_that("geographic rows, nine rule summaries, findings and provenance survive restart", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-save",families="geography",
     reference_root=ref$root,reference_manifest=ref$path)
@@ -42,6 +44,7 @@ test_that("geographic rows, nine rule summaries, findings and provenance survive
 })
 
 test_that("missing references preserve coordinate checks and cancellation saves no partial rows", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo)
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-no-ref",families="geography")
   execute_validation_run(repo$root,op$operation_id,"worker")
@@ -58,6 +61,7 @@ test_that("missing references preserve coordinate checks and cancellation saves 
 })
 
 test_that("Shiny explicitly selects geography and browses saved scientific results", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo)
   launch<-function(repo,operation_id)execute_validation_run(repo$root,operation_id,"shiny-geo-worker")
   testthat::with_mocked_bindings({
@@ -89,6 +93,7 @@ test_that("Shiny explicitly selects geography and browses saved scientific resul
 })
 
 test_that("unknown geographic populations stay unknown in combined summaries", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   v<-register_input(c(write_fixture("lat,lon\n2,2\n"),write_fixture("lat,lon\n3,3\n")),list(title="Scoped geography"),repo)
   cfg<-make_config(repo,v$version_id);r<-prepare_geographic_information(repo,v$version_id,cfg$config_id)
@@ -108,6 +113,7 @@ test_that("unknown geographic populations stay unknown in combined summaries", {
 })
 
 test_that("reference damage after staging invalidates only dependent geographic rules", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-ref-race",families="geography",
     reference_root=ref$root,reference_manifest=ref$path)
@@ -127,6 +133,7 @@ test_that("reference damage after staging invalidates only dependent geographic 
 })
 
 test_that("land-derived offshore applicability is invalidated before commit", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo,"lat,lon,code,habitat,u\n2,30,AA,sea,100\n2,30,,sea,100\n")
   ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-offshore-race",families="geography",
@@ -145,6 +152,7 @@ test_that("land-derived offshore applicability is invalidated before commit", {
 })
 
 test_that("saved geographic results do not depend on current files or active membership", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-historical",families="geography",
     reference_root=ref$root,reference_manifest=ref$path)
@@ -157,6 +165,7 @@ test_that("saved geographic results do not depend on current files or active mem
 })
 
 test_that("cancellation during geographic assessment discards all staged rows", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-mid-cancel",families="geography",
     reference_root=ref$root,reference_manifest=ref$path)
@@ -173,6 +182,7 @@ test_that("cancellation during geographic assessment discards all staged rows", 
 })
 
 test_that("geography runs in a real supervised background worker", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo);ref<-geography_reference_fixture()
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","geo-background",families="geography",
     reference_root=ref$root,reference_manifest=ref$path)
@@ -190,6 +200,7 @@ test_that("geography runs in a real supervised background worker", {
 })
 
 test_that("geographic confirmation keeps advanced settings when editing fields", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-geography_execution_fixture(repo)
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id);t<-r$preparation$tables[[1]]
   d<-list(table_id=t$table_id,group_id="sampling",columns=c(latitude=0,longitude=1,country_code=2,environment=3,uncertainty=4),

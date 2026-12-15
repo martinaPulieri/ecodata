@@ -1,4 +1,5 @@
 test_that("legacy candidates expose agreement and allow independent separator evidence", {
+  local_workspace_tasks()
   path <- tempfile(fileext=".txt")
   writeBin(iconv('name;value\ncaf\u00e9;"1,5"\nplain;"2,6"\n',from="UTF-8",to="windows-1252",toRaw=TRUE)[[1]],path)
   before <- hash_file(path); d <- detect_parser(path)
@@ -16,6 +17,7 @@ test_that("legacy candidates expose agreement and allow independent separator ev
 })
 
 test_that("manual encoding and settings drive detection without overwriting choices", {
+  local_workspace_tasks()
   expect_true("settings"%in%names(formals(detect_parser)))
   if(!"settings"%in%names(formals(detect_parser)))return()
   path <- tempfile(fileext=".txt")
@@ -40,6 +42,7 @@ test_that("manual encoding and settings drive detection without overwriting choi
 })
 
 test_that("partial previews identify readable and unreadable tables", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   f<-full_fixture(repo,full_archive(core='id,occurrenceID,Date observed\n001,obs-a,2020\n',extension='coreid,value\n001,1,extra\n'))
   preview<-inspect_input(f$v$version_id,f$cfg$config_id,repo)
@@ -53,6 +56,7 @@ test_that("partial previews identify readable and unreadable tables", {
 })
 
 test_that("unsupported member settings retain independently readable archive tables", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   descriptor<-paste0('<archive xmlns="http://rs.tdwg.org/dwc/text/">',
     '<core fieldsTerminatedBy="," ignoreHeaderLines="1"><files><location>core.csv</location></files></core>',
@@ -66,6 +70,7 @@ test_that("unsupported member settings retain independently readable archive tab
 })
 
 test_that("stale controls cannot save while a new detection draft is being bound", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id;value\n001;1,5\n'))
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
@@ -78,6 +83,7 @@ test_that("stale controls cannot save while a new detection draft is being bound
 })
 
 test_that("decimal evidence distinguishes mixed, ambiguous and integer-only values", {
+  local_workspace_tasks()
   d <- detect_parser(write_fixture('id;value\n001;1,5\n002;2.5\n'))
   expect_equal(d$decimal_mark$status,"mixed")
   expect_equal(d$decimal_mark$counts$comma,1L)
@@ -89,6 +95,7 @@ test_that("decimal evidence distinguishes mixed, ambiguous and integer-only valu
 })
 
 test_that("Detect format uses a draft and saves no revision until explicit save", {
+  local_workspace_tasks()
   repo <- new_test_repo(); path <- tempfile(fileext=".txt")
   writeBin(iconv('name;value\ncaf\u00e9;"1,5"\nplain;"2,6"\n',from="UTF-8",to="windows-1252",toRaw=TRUE)[[1]],path)
   f <- full_fixture(repo,path)
@@ -114,6 +121,7 @@ test_that("Detect format uses a draft and saves no revision until explicit save"
 })
 
 test_that("public redetection also preserves explicitly confirmed manual settings", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id;value\n001;1,5\n'))
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
@@ -125,6 +133,7 @@ test_that("public redetection also preserves explicitly confirmed manual setting
 })
 
 test_that("saving an unreadable preview never emits a success notification", {
+  local_workspace_tasks()
   repo <- new_test_repo(); f <- full_fixture(repo,write_fixture('id,value\n001,2,3\n'))
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)

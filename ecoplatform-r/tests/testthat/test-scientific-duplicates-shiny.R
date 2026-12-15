@@ -2,6 +2,7 @@
 
 
 test_that("wide missing-field previews are bounded while full saved evidence remains", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   headers<-c("date","place",paste0("missing_",1:24),"missing_last")
   f<-full_fixture(repo,write_fixture(paste0(paste(headers,collapse=","),"\n",

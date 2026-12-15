@@ -1,4 +1,5 @@
 test_that("datum suggestions distinguish declarations, projected headers and absent evidence", {
+  local_workspace_tasks()
   expect_equal(datum_suggestion(c("GAUSS BOAGA OVEST X","GAUSS BOAGA OVEST Y"))$value,"EPSG:3003")
   expect_equal(datum_suggestion(c("lat","lon"))$value,"")
   expect_equal(datum_suggestion(c("x","y"),list(geodeticDatum="EPSG:32633"))$value,"EPSG:32633")
@@ -7,6 +8,7 @@ test_that("datum suggestions distinguish declarations, projected headers and abs
 })
 
 test_that("projected numeric checks never convert source coordinates or apply degree bounds", {
+  local_workspace_tasks()
   result <- projected_coordinate_assessment("1761998,2","4996281,44","EPSG:3003",",")
   expect_equal(result$checks[["GEO-01"]]$outcome,"pass")
   expect_equal(result$checks[["GEO-03"]]$outcome,"pass")
@@ -18,6 +20,7 @@ test_that("projected numeric checks never convert source coordinates or apply de
 })
 
 test_that("locality screening uses only exact same-system references and preserves ambiguity", {
+  local_workspace_tasks()
   layer <- sf::st_sf(kind="locality",name="Caleri",code="",geometry=sf::st_sfc(
     geographic_square(1760000,4990000,1770000,5000000),crs=3003))
   reference <- list(layers=list(places_3003=layer),available=list(places_3003=TRUE))
@@ -35,6 +38,7 @@ test_that("locality screening uses only exact same-system references and preserv
 })
 
 test_that("projected registrations persist with independent locality coverage", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("GAUSS BOAGA OVEST X,GAUSS BOAGA OVEST Y,LAGUNA\n1761998.2,4996281.44,Caleri\n"))
   request<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   cfg<-save_geographic_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,
@@ -52,6 +56,7 @@ test_that("projected registrations persist with independent locality coverage", 
 })
 
 test_that("one Run action registers geographic drafts without evidence fields or a save button", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("GAUSS BOAGA OVEST X,GAUSS BOAGA OVEST Y,LAGUNA\n1761998.2,4996281.44,Caleri\n"))
   immediate<-function(repo,context){r<-prepare_date_information(repo,context$version_id,context$config$config_id,context$workspace_revision)
     list(is_alive=function()FALSE,get_result=function()r,kill=function()NULL)}
@@ -72,6 +77,8 @@ test_that("one Run action registers geographic drafts without evidence fields or
       expect_false(grepl("Save geographic|I confirm these geographic",output$geographic_table_form$html))
       expect_false(grepl("Only the date field",output$date_information_panel$html,fixed=TRUE))
       session$setInputs(info_structure_1="none")
+      item<-guided_review$selected()
+      session$setInputs(review_confirm=list(token=current_context()$token,id=item$id,signature=item$signature))
       session$setInputs(validation_families="geography",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       runs<-list_validation_runs(repo)
       expect_equal(nrow(runs),1)

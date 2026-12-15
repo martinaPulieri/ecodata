@@ -17,6 +17,11 @@ workspace_date_information <- function(input,output,session,repo,current_context
   local<-shiny::reactiveValues(request=NULL,token=NULL,process=NULL,status="idle",
     error=NULL,request_id=NULL,submission_id=NULL,submitted=FALSE,submitted_selection=NULL,
     operation=NULL,worker_selection=NULL,worker_scope=NULL,started=FALSE,resource=NULL)
+  submission<-workspace_task_controller(repo,session,function(e){
+    if(is.function(state$guided_review_release))state$guided_review_release()
+    tell(paste("Operation not completed:",conditionMessage(e)),"danger","date_run_button")},
+    function(){state$source_tick<-state$source_tick+1L;state$history_tick<-state$history_tick+1L})
+  shiny::observe({if(submission$busy()){shiny::invalidateLater(300,session);shiny::isolate(submission$poll())}})
   date_request<-shiny::reactiveVal(NULL)
   formats_context<-NULL
   unit_pending<-function()is.function(state$unit_overview_ready)&&isTRUE(state$unit_overview_ready())
@@ -55,12 +60,13 @@ workspace_date_information <- function(input,output,session,repo,current_context
     validation_selected_families(input$validation_families)
     clarification_context(repo,list(contract_version="clarification-questions-1.0",version_id=ctx$version_id,
       config_id=ctx$config$config_id,config_hash=ctx$config$context_hash,workspace_revision=ctx$workspace_revision))
+    if(is.function(state$guided_review_release))state$guided_review_release(new_review=TRUE)
     shiny::updateTabsetPanel(session,"view",selected="clarifications")
     local$started<-TRUE
     prepare_selected()
     session$onFlushed(function(){session$sendCustomMessage("ecodata-scroll",ns("date_information_panel"))},once=TRUE)
   }
-  shiny::observeEvent(input$date_next,attempt(begin))
+  shiny::observeEvent(input$date_next,attempt(begin,target="date_next"))
   prepare_selected<-function(){
     if(!isTRUE(local$started))return(invisible(NULL))
     families<-selected_families()
@@ -105,7 +111,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
       local$status<-"failed";local$error<-conditionMessage(e);stop(e)})
   }
   shiny::observeEvent(list(input$validation_families,unit_pending()),attempt(prepare_selected),ignoreNULL=FALSE,priority=20)
-  shiny::observeEvent(input$information_retry,attempt(prepare_selected))
+  shiny::observeEvent(input$information_retry,attempt(prepare_selected,target="information_retry"))
   shiny::observeEvent(list(current_context()$token,state$inspection$config_id,input$form_context),{
     if(isTRUE(local$started)&&identical(input$form_context,current_context()$token))attempt(prepare_selected())
   },ignoreInit=FALSE)
@@ -127,18 +133,12 @@ workspace_date_information <- function(input,output,session,repo,current_context
   shiny::observe({shiny::invalidateLater(300,session);current_context();shiny::isolate(poll())})
   output$date_information_panel<-shiny::renderUI({
     ctx<-current_context()
+    if(is.function(state$guided_review_locked)&&isTRUE(state$guided_review_locked()))return(NULL)
+    run<-validation$local$active_run
+    if(!is.null(run)&&run$status%in%c("queued","running"))return(shiny::p("Validation is running. Follow its progress below."))
     families<-tryCatch(selected_families(),error=function(e)character())
     if(!length(families))return(shiny::p("Select checks to run in Configuration, then click Next."))
     if(!isTRUE(local$started)&&is.null(local$request))return(shiny::p("Click Next in Configuration to find the missing information for your selected checks."))
-    common<-if(is.null(local$request))NULL else {
-      questions<-Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,
-        selected_information_questions(local$request$questions,families))
-      unreadable<-Filter(function(t)t$status!="complete",tables())
-      shiny::tagList(
-        if(length(unreadable))lapply(unreadable,function(t)shiny::p(role="alert",paste(if(is.null(t$member))ctx$resource$original_name else t$member,t$reason))),
-        if(length(questions))shiny::tags$details(shiny::tags$summary("Reading or relationship information for selected checks"),shiny::uiOutput(ns("clarification_panel"))),
-        if("structure"%in%families)shiny::p("Text structure: no additional semantic information is required; source reading settings still apply."))
-    }
     content<-if(local$status=="checking")shiny::tagList(
       shiny::h3("Checking missing information"),
       shiny::p(role="status",if("dates"%in%local$worker_scope)"Preparing date information for selected checks..." else
@@ -149,15 +149,20 @@ workspace_date_information <- function(input,output,session,repo,current_context
       if(local$status=="failed")shiny::div(class="alert alert-danger",role="alert",local$error,
         shiny::p("Review the reading settings or retry information review for the selected checks."),
         shiny::actionButton(ns("information_retry"),"Retry information review")) else
-      if(is.null(local$request)) {
-        run<-validation$local$active_run
-        if(!is.null(run)&&run$status%in%c("queued","running"))shiny::p("Validation is running. Follow its progress below.") else
-          shiny::p("Save and generate a preview under Configuration, then select checks to prepare their required information.")
-      } else if(!"dates"%in%families) {
-        shiny::p("Source information is prepared for the selected checks. No date-format review was requested.")
-      } else shiny::p("Date information is ready for review.")
-    shiny::tagList(content,common,if(length(unit_source_mappings(ctx$config)))
-      shiny::p("Units - QUDT runs automatically when you click Run checks, using saved unit-source associations. Findings will appear in Results."))
+      if(is.null(local$request))shiny::p("Save and generate a preview under Configuration, then click Next to prepare the selected checks.") else NULL
+    if(is.null(content))shiny::div() else content
+  })
+  output$date_information_common<-shiny::renderUI({
+    ctx<-current_context();families<-tryCatch(selected_families(),error=function(e)character())
+    if(is.null(local$request))NULL else {
+      questions<-Filter(function(q)q$type!="date_mapping"&&q$resource_id==ctx$resource_id,
+        selected_information_questions(local$request$questions,families))
+      unreadable<-Filter(function(t)t$status!="complete",tables())
+      shiny::tagList(
+        if(length(unreadable))lapply(unreadable,function(t)shiny::p(role="alert",paste(if(is.null(t$member))ctx$resource$original_name else t$member,t$reason))),
+        if(length(questions))shiny::uiOutput(ns("clarification_panel")),
+        shiny::p(class="field-help","Unresolved source or relationship limitations remain visible in validation coverage; acknowledging this review does not certify these checks."))
+    }
   })
   # This form stays mounted while selected checks/status change. Its source
   # changes only when date preparation or the file/configuration changes.
@@ -175,7 +180,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
             split_saved<-Filter(function(m)!setequal(names(m$columns),"value"),saved)
             hints<-request$date_fields[[match(t$table_id,vapply(request$date_fields,`[[`,character(1),"table_id"))]]
             suggestions<-hints$suggestions
-            shiny::tags$li(shiny::strong(label),
+            shiny::tags$li(`data-guided-date-table`=i,shiny::strong(label),
               if(date_mapping_ui_conflict(ctx$config,t$table_id))shiny::p(class="alert alert-warning",
                 "Multiple saved date groups cannot be edited together in this form. Running an incomplete replacement is blocked to preserve the saved groups."),
               if(length(saved))shiny::p(class="field-help",paste("Previously saved date columns and formats loaded from revision",ctx$config$revision,". Review the selections before running validation.")),
@@ -187,8 +192,9 @@ workspace_date_information <- function(input,output,session,repo,current_context
                   shiny::selectInput(ns(paste0("info_fields_",i)),"Date field",c(list("Select column(s)"=""),ranked_date_column_choices(t$schema,suggestions)),selected=selected,multiple=TRUE)),
                 shiny::div(class="date-format-cell",date_controls_output(ns(paste0("info_formats_",i)),
                   date_placeholder_format_ui(ns,format_id(i,"pending"))))),
-              date_controls_output(ns(paste0("info_centuries_",i)),
-                date_century_policy_ui(ns,format_id(i,"pending"),available=FALSE)))
+              shiny::tags$details(class="guided-century-settings",shiny::tags$summary("Century settings (two-digit years)"),
+                date_controls_output(ns(paste0("info_centuries_",i)),
+                  date_century_policy_ui(ns,format_id(i,"pending"),available=FALSE))))
           })),
           shiny::p(class="field-help","Date checks require date columns and formats, or an explicit No date fields selection. Unselected checks do not require these fields. Original values remain unchanged."))
   })
@@ -203,6 +209,13 @@ workspace_date_information <- function(input,output,session,repo,current_context
     ctx<-current_context()
     run<-validation$local$active_run
     pending<-!is.null(run)&&run$status%in%c("queued","running")
+    if(is.function(state$guided_review_locked)&&isTRUE(state$guided_review_locked())){
+      session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=TRUE,disabled=TRUE,
+        label=if(submission$busy())"Preparing checks…" else if(pending)"Checks running…" else
+          if(!is.null(run)&&run$status%in%c("completed","completed_with_limitations"))"Checks completed" else "Checks submitted",
+        input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
+      return()
+    }
     families<-tryCatch(selected_families(),error=function(e)character())
     if((!length(families)||is.null(local$request)||local$status!="ready"||!validation_information_covers(local$request,families))&&!pending) {
       session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=FALSE,disabled=TRUE,
@@ -210,7 +223,8 @@ workspace_date_information <- function(input,output,session,repo,current_context
       return()
     }
     session$sendCustomMessage("ecodata-date-run",list(id=ns("date_run_button"),visible=TRUE,
-      disabled=local$submitted||pending||ctx$workspace_state!="active",
+      disabled=local$submitted||pending||ctx$workspace_state!="active"||
+        (isTRUE(local$started)&&is.function(state$guided_review_ready)&&!isTRUE(state$guided_review_ready())),
       input=ns("date_run"),payload=list(token=ctx$token,request_id=local$request_id)))
   })
   # Register dependent format outputs once per prepared table. Format changes do
@@ -276,7 +290,7 @@ workspace_date_information <- function(input,output,session,repo,current_context
           chosen<-if(length(saved)&&!is.null(saved[[1]]$declared_pattern))saved[[1]]$declared_pattern else ""
           previous<-shiny::isolate(input[[format_id(index,j)]])
           if(!is.null(previous)&&previous%in%c("",ids))chosen<-previous
-          shiny::tagList(shiny::selectInput(ns(format_id(index,j)),paste("Date format:",t$schema$headers[[j+1L]]),
+          shiny::div(`data-guided-date-field`=j,shiny::selectInput(ns(format_id(index,j)),paste("Date format:",t$schema$headers[[j+1L]]),
             c(list("Choose a format"=""),ranked_date_format_choices(hint,patterns,ids)),selected=if(is.null(chosen))"" else chosen),
             shiny::p(class="field-help",if(is.null(hint$selected))hint$reason else
               paste("Suggested format:",patterns[[hint$selected]]$format,".",hint$reason)),
@@ -307,21 +321,26 @@ workspace_date_information <- function(input,output,session,repo,current_context
             function(part)input[[date_century_input_id(id,part)]]),c("mode","base","cutoff")))
           pattern<-shiny::isolate(input[[id]])
           if(is.null(pattern)&&length(saved))pattern<-saved[[1]]$declared_pattern
-          shiny::tagList(
+          shiny::div(`data-guided-date-field`=j,
             if(length(fields)>1L)shiny::p(class="field-help",paste("Century policy for",t$schema$headers[[j+1L]])),
             date_century_policy_ui(ns,id,policy,draft,pattern_id=pattern))
         }))
       })
+      # Bind saved policies even while the advanced section is collapsed.
+      shiny::outputOptions(output,paste0("info_centuries_",index),suspendWhenHidden=FALSE)
     })
   },ignoreNULL=TRUE)
-  shiny::observeEvent(input$date_run,attempt(function(){
+  shiny::observeEvent(input$date_run,attempt(target="date_run_button",function(){
     ctx<-check_form();payload<-input$date_run
     if(local$submitted)return()
+    if(submission$busy())stop("Selected checks are already being prepared")
     families<-selected_families()
     if(!length(families))stop("Select checks or save unit-source associations first")
     if(local$status!="ready"||is.null(local$request)||!identical(payload$token,ctx$token)||
        !identical(payload$request_id,local$request_id)||!validation_information_covers(local$request,families))
       stop("Selected-check information is not ready or its context changed; review the selected checks again")
+    if(isTRUE(local$started)&&is.function(state$guided_review_ready)&&!isTRUE(state$guided_review_ready()))
+      stop("Confirm the remaining information items before running these checks")
     pending<-list_pending_operations(repo)
     if(any(pending$version_id==ctx$version_id & pending$operation_type=="validation"))stop("A validation run is already queued or running")
     user_duplicates<-if("duplicates"%in%families&&is.function(state$user_duplicate_collect))state$user_duplicate_collect() else NULL
@@ -334,32 +353,25 @@ workspace_date_information <- function(input,output,session,repo,current_context
       stop("Multiple saved date groups cannot be edited together in this form; the saved groups have not been changed")
     declarations<-if("dates"%in%families)collect_date_selections(input,ts,format_id) else list()
     geography<-if("geography"%in%families&&is.function(state$geography_collect))state$geography_collect(TRUE) else list(declarations=list(),replace_table_ids=character(),ready=FALSE)
-    metadata<-geographic_draft_metadata(ctx$config,geography,workspace_actor(input))
-    duplicate_cfg<-ctx$config;duplicate_cfg$metadata<-metadata
-    metadata<-user_duplicate_draft_metadata(duplicate_cfg,user_duplicates,workspace_actor(input))
     replacement_tables<-if("dates"%in%families)vapply(Filter(function(t)t$status=="complete",ts),`[[`,character(1),"table_id") else character()
-    saved_date_tables<-vapply(Filter(function(m)!is.null(m$declared_pattern),ctx$config$validation_spec$date_mappings),
-      function(m)m$table$table_id,character(1))
-    save_dates<-length(declarations)>0L||any(saved_date_tables%in%replacement_tables)
-    if(!save_dates){unit_cfg<-ctx$config;unit_cfg$metadata<-metadata
-      metadata<-unit_overview_draft_metadata(repo,unit_cfg,unit_draft,workspace_actor(input))
-      category_cfg<-ctx$config;category_cfg$metadata<-metadata
-      metadata<-category_draft_metadata(repo,category_cfg,category_draft,workspace_actor(input))
-      taxonomy_cfg<-ctx$config;taxonomy_cfg$metadata<-metadata
-      metadata<-taxonomy_draft_metadata(repo,taxonomy_cfg,taxonomy_draft,workspace_actor(input))}
-    saved<-if(save_dates)save_date_declarations(repo,local$request,declarations,workspace_actor(input),
-      replace_table_ids=replacement_tables,geographic_draft=geography,user_duplicate_draft=user_duplicates,unit_draft=unit_draft,category_draft=category_draft,taxonomy_draft=taxonomy_draft) else ctx$config
-    if(!save_dates&&(length(geography$replace_table_ids)||!is.null(user_duplicates)||!is.null(unit_draft)||!is.null(category_draft)||!is.null(taxonomy_draft)))saved<-save_configuration(repo,ctx$version_id,parsers=saved$parsers,
-      metadata=metadata,schema=saved$schema,expected_revision=saved$revision,actor_id=workspace_actor(input),
-      expected_workspace_revision=ctx$workspace_revision)
-    op<-submit_validation_run(repo,ctx$version_id,saved$config_id,workspace_actor(input),local$submission_id,
-      ctx$workspace_revision,families=families,reference_root=input$validation_reference_root)
-    local$submitted<-TRUE;local$submitted_selection<-sort(families);local$operation<-op$operation_id
-    watch_validation_run(state,ctx,op$operation_id)
-    refresh_configs(ctx$version_id,saved$config_id);state$source_tick<-state$source_tick+1L
-    start_validation_worker(repo,op$operation_id);state$history_tick<-state$history_tick+1L
-    validation$refresh()
-    tell("Selected checks submitted. Follow validation progress below; Results will open when the run finishes.","info")
+    if(isTRUE(local$started)&&is.function(state$guided_review_freeze))state$guided_review_freeze()
+    tell("Preparing selected checks...","info")
+    tryCatch(submission$start("submit",list(context=ctx,actor=workspace_actor(input),families=families,
+      information=local$request,declarations=declarations,geography=geography,user_duplicates=user_duplicates,
+      unit_draft=unit_draft,category_draft=category_draft,taxonomy_draft=taxonomy_draft,replacement_tables=replacement_tables,
+      submission_id=local$submission_id,reference_root=input$validation_reference_root),
+      function()identical(ctx$token,current_context()$token)&&identical(families,selected_families()),function(result){
+        op<-result$operation;saved<-result$saved
+        if(is.function(state$guided_review_submitted))state$guided_review_submitted(saved$config_id,op$operation_id)
+        local$submitted<-TRUE;local$submitted_selection<-sort(families);local$operation<-op$operation_id
+        watch_validation_run(state,ctx,op$operation_id)
+        refresh_configs(ctx$version_id,saved$config_id);state$source_tick<-state$source_tick+1L
+        state$history_tick<-state$history_tick+1L;validation$refresh()
+        tell("Selected checks submitted. Follow validation progress below; Results will open when checks finish. Reviewed settings remain available in Validation.","info","date_run_button")
+      },mutating=TRUE),error=function(e){
+        if(is.function(state$guided_review_release))state$guided_review_release()
+        stop(e)
+      })
   }))
   list(local=local,poll=poll,format_id=format_id)
 }

@@ -38,6 +38,7 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
     snapshot$load_errors<-if(is.null(reference$errors))list() else reference$errors
   }
   context<-list(coordinate_context=coordinates$context,reference=snapshot,rules=catalogue_snapshot(rules),locality_rules=catalogue_snapshot(datum_catalogue()),
+    locality_policy=catalogue_snapshot(geographic_locality_rules()),
     version_id=version_id,config_id=config_id,config_hash=input$config_hash)
   context$context_hash<-hash_text(json_text(context))
   result<-list(contract_version="geographic-consistency-evaluation-1.0",context=context,groups=list(),calendar_validation=FALSE)
@@ -66,7 +67,7 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
       coordinate<-cg$rows[[i]]
       key<-hash_text(json_text(list(original_coordinates=coordinate$original_values,crs=coordinate$crs,
         components=coordinate$components,range_check=coordinate$checks[["GEO-04"]],values=values,
-        environment_values=g$environment_values,settings=settings,decimal_mark=t$parser$decimal_mark)))
+        environment_values=g$environment_values,settings=settings,locality=g$locality,decimal_mark=t$parser$decimal_mark)))
       if(exists(key,envir=assessment_cache,inherits=FALSE))row<-get(key,envir=assessment_cache) else {
         ordinary<-values;ordinary$locality<-NULL
         row<-check_geographic_consistency(coordinate,ordinary,reference,g$environment_values,
@@ -80,7 +81,13 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
         if("locality"%in%names(g$columns))row$checks[["GEO-10"]]<-
           if(is.null(values$locality)||!nzchar(coordinate_trim(values$locality)))coordinate_assessment("GEO-10","not_applicable","locality_not_supplied") else
             if(row$checks[["GEO-08"]]$outcome=="finding")coordinate_assessment("GEO-10","not_evaluated","invalid_coordinate_uncertainty") else
-              geographic_place_assessment(coordinate,values$locality,reference,"locality",row$margin_m$country)
+              geographic_locality_assessment(coordinate,values$locality,reference,geographic_locality_settings(g),
+                row$uncertainty_m,settings$country_context)
+        if(!is.null(row$checks[["GEO-10"]])) {
+          row$evidence$locality<-row$checks[["GEO-10"]]$details
+          row$margin_m$locality<-row$checks[["GEO-10"]]$details$margin_m
+          row$limitations<-as.list(unique(c(unlist(row$limitations),unlist(row$checks[["GEO-10"]]$details$limitations))))
+        }
         if(cached<1000L){assign(key,row,envir=assessment_cache);cached<-cached+1L}
       }
       row$coordinate<-cg$rows[[i]]
@@ -108,6 +115,9 @@ run_geographic_consistency <- function(repo,version_id,config_id,reference=NULL,
       if(length(bad_reference)&&length(out$rows)) {
         out$rows<-lapply(out$rows,function(r){for(id in intersect(geographic_reference_rule_ids(r,bad_reference),names(r$checks)))if(geographic_reference_dependent(r$checks[[id]]))
           r$checks[[id]]<-coordinate_assessment(id,"not_evaluated","Reference integrity changed during geographic checks")
+          if("GEO-10"%in%geographic_reference_rule_ids(r,bad_reference)) {
+            r$evidence$locality<-NULL;r$margin_m$locality<-NULL
+          }
           r})
         out$summary<-coordinate_group_summary(out$rows,list(rules=out$summary$rules));out$status<-"completed_with_limitations"
       }

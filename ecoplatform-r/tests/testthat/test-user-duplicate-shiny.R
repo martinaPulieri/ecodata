@@ -1,4 +1,5 @@
 test_that("workspace duplicate settings collect independent checks without scientific roles",{
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,site,replica,value\n1,A,I,3\n2,A,I,3\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -33,6 +34,7 @@ test_that("workspace duplicate settings collect independent checks without scien
 })
 
 test_that("guided Run saves only user comparisons and renders safe rows and IDs",{
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n<script>a,5\nb,5\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
   testthat::with_mocked_bindings({
@@ -59,6 +61,7 @@ test_that("guided Run saves only user comparisons and renders safe rows and IDs"
 })
 
 test_that("saved display IDs can be cleared and stale saved positions are not revived",{
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n1,a\n2,a\n'))
   r<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
   d<-list(comparison_id="chosen",name="Chosen",mode="selected",columns=1L,blank_policy="literal",display_id_columns=0L)
@@ -86,6 +89,7 @@ test_that("saved display IDs can be cleared and stale saved positions are not re
 })
 
 test_that("a simultaneous bulk clear and Run cannot submit stale columns",{
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,value\n1,a\n2,a\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
   testthat::with_mocked_bindings({
@@ -105,6 +109,7 @@ test_that("a simultaneous bulk clear and Run cannot submit stale columns",{
 })
 
 test_that("switching archive tables retains the comparisons already edited",{
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive(core='id,occurrenceID\n1,a\n2,b\n',extension='coreid,value\n1,3\n2,3\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="duplicate_check")
   shiny::testServer(workspace_server,args=list(repo=repo),{

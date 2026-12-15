@@ -1,4 +1,5 @@
 test_that("declared formats reject other recognised patterns and preserve originals", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo, write_fixture("date\n15/03/2020\n2020-03-15\n30/02/2020\n 15/03/2020 \n"))
   request <- prepare_date_information(repo, f$v$version_id, f$cfg$config_id)
@@ -17,6 +18,7 @@ test_that("declared formats reject other recognised patterns and preserve origin
 })
 
 test_that("date inference distinguishes evidence from ambiguous and mixed fields", {
+  local_workspace_tasks()
   expect_equal(infer_date_format(c("15/03/2020","03/04/2020"))$selected,"dmy-slash")
   expect_equal(infer_date_format(c("03/15/2020","03/04/2020"))$selected,"mdy-slash")
   expect_null(infer_date_format(c("03/04/2020","05/06/2020"))$selected)
@@ -26,6 +28,7 @@ test_that("date inference distinguishes evidence from ambiguous and mixed fields
 })
 
 test_that("save and preview uses the new revision without a second click", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("id;date\n001;2020-03-15\n"))
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
@@ -41,6 +44,7 @@ test_that("save and preview uses the new revision without a second click", {
 })
 
 test_that("Next prepares selected dates in a real background process and Run saves an override for dates only", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("id,date\n001,15/03/2020\n002,2020-03-15\n"))
   launch<-function(repo,operation_id){execute_validation_run(repo$root,operation_id,"date-flow-test")}
   testthat::with_mocked_bindings({
@@ -65,6 +69,8 @@ test_that("Next prepares selected dates in a real background process and Run sav
       chosen<-xml2::xml_text(xml2::xml_find_all(controls,paste0("//select[@id='",session$ns(date_information$format_id(1,1)),"']//option[@selected]")))
       expect_equal(chosen,"YYYY-MM-DD")
       session$setInputs(info_fields_1="1")
+      item<-guided_review$selected()
+      session$setInputs(review_confirm=list(token=current_context()$token,id=item$id,signature=item$signature))
       run_click<-list(token=current_context()$token,request_id=date_information$local$request_id)
       session$setInputs(validation_families="dates",date_run=run_click)
       id<-date_information$local$operation
@@ -85,6 +91,7 @@ test_that("Next prepares selected dates in a real background process and Run sav
 })
 
 test_that("a replacement field selection excludes deselected and descriptor dates", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   r<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   tid<-r$preparation$tables[[1]]$table_id
@@ -98,6 +105,7 @@ test_that("a replacement field selection excludes deselected and descriptor date
 })
 
 test_that("a format override cannot leak into the same column position in another file", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   a<-full_fixture(repo,write_fixture("id,date\n001,2020-03-15\n"))
   b<-full_fixture(repo,write_fixture("id,date\n001,15/03/2020\n"))
@@ -127,6 +135,7 @@ test_that("a format override cannot leak into the same column position in anothe
 })
 
 test_that("an information-worker launch failure leaves a retryable error instead of progress", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n2020-03-15\n"))
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -142,6 +151,7 @@ test_that("an information-worker launch failure leaves a retryable error instead
 })
 
 test_that("multiple date fields and split components keep distinct declared formats", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("first,second,day,month,year\n2020-03-15,15/03/2020,7,03,2020\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   tid<-request$preparation$tables[[1]]$table_id

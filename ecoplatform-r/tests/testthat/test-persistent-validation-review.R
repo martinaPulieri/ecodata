@@ -1,4 +1,5 @@
 test_that("queuing validation reads saved manifests without hashing source bytes", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   owned<-get_input(repo,f$v$version_id)$resources$owned_path
   hash<-hash_file
@@ -10,6 +11,7 @@ test_that("queuing validation reads saved manifests without hashing source bytes
 })
 
 test_that("source changes at finalisation clear classifications and final progress consistently", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","final-source-change",0L)
   persist<-persist_validation_result
@@ -28,6 +30,7 @@ test_that("source changes at finalisation clear classifications and final progre
 })
 
 test_that("Validation follows pending work from another session while Results stays historical", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   old<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","old-session-run",0L)
   cancel_validation_run(repo,old$operation_id,"tester")
@@ -46,6 +49,7 @@ test_that("Validation follows pending work from another session while Results st
 })
 
 test_that("managed validation lifecycle cannot be advanced by the generic audit API", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","owned",0L)
   claim_validation_run(repo,op$operation_id,"owner")
@@ -55,6 +59,7 @@ test_that("managed validation lifecycle cannot be advanced by the generic audit 
 })
 
 test_that("generic validation submission creates a frozen managed run", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_operation(repo,f$v$version_id,f$cfg$config_id,"validation","generic-validation","tester")
   expect_equal(nrow(list_validation_runs(repo)),1)
@@ -62,6 +67,7 @@ test_that("generic validation submission creates a frozen managed run", {
 })
 
 test_that("pre-v3 validation intent can be explicitly cancelled without inventing a snapshot", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-with_write(repo$con,function()submit_operation_locked(repo,f$v$version_id,f$cfg$config_id,"validation","legacy-intent","tester"))
   expect_equal(nrow(list_validation_runs(repo)),0)
@@ -72,6 +78,7 @@ test_that("pre-v3 validation intent can be explicitly cancelled without inventin
 })
 
 test_that("source changes during batch preparation cannot publish old classifications", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","batch-source-race",0L)
   prepare<-prepare_validation_batches;changed<-FALSE
@@ -86,6 +93,7 @@ test_that("source changes during batch preparation cannot publish old classifica
 })
 
 test_that("normalised records bulk append once per table and summaries omit per-key details", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-linkage_engine_fixture(repo)
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","bulk",0L)
   append<-DBI::dbAppendTable;calls<-list()
@@ -103,6 +111,7 @@ test_that("normalised records bulk append once per table and summaries omit per-
 })
 
 test_that("a failed competing launcher cannot fail another worker's active claim", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","launcher-race",0L)
   testthat::with_mocked_bindings({
@@ -114,6 +123,7 @@ test_that("a failed competing launcher cannot fail another worker's active claim
 })
 
 test_that("all technical family failures remain failed even if source integrity also fails", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","failed-precedence",0L)
   testthat::with_mocked_bindings({execute_validation_run(repo$root,op$operation_id,"worker")},
@@ -124,6 +134,7 @@ test_that("all technical family failures remain failed even if source integrity 
 })
 
 test_that("code is checked again after batch preparation", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","batch-code-race",0L)
   prepare<-prepare_validation_batches;fingerprint<-validation_code_fingerprint;changed<-FALSE

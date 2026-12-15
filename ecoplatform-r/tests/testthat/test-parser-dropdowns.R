@@ -1,4 +1,5 @@
 test_that("reading dropdowns group suggestions and retain every manual option", {
+  local_workspace_tasks()
   expect_true(exists("parser_dropdown_choices",mode="function"))
   if(!exists("parser_dropdown_choices",mode="function"))return()
   d<-list(encoding=list(status="compatible",candidates=list("windows-1252","latin1")),
@@ -18,6 +19,7 @@ test_that("reading dropdowns group suggestions and retain every manual option", 
 })
 
 test_that("parser form uses grouped suggestions without a separate suggestion box", {
+  local_workspace_tasks()
   repo<-new_test_repo();path<-tempfile(fileext=".txt")
   writeBin(iconv('name;value\ncaf\u00e9;"1,5"\nplain;"2,6"\n',from="UTF-8",to="windows-1252",toRaw=TRUE)[[1]],path)
   v<-register_uploaded_inputs(repo,data.frame(name="legacy.txt",size=file.info(path)$size,type="",datapath=path),"Dropdown","tester")

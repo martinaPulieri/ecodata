@@ -12,10 +12,57 @@ workspace_server <- function(id, repo) {
     ns <- session$ns
     state <- shiny::reactiveValues(source_tick = 0L, history_tick = 0L,
       preferred_version = NULL, registered_upload = NULL, inspection = NULL,
-      inspection_operation = NULL, notice = NULL, notice_kind = "info")
-    tell <- function(text, kind = "success") { state$notice <- text; state$notice_kind <- kind }
-    attempt <- function(fn) tryCatch(fn(), error = function(e) tell(paste("Operation not completed:", conditionMessage(e)), "danger"))
-    selected_version <- shiny::reactive(workspace_resource_version(repo, input$resource))
+      inspection_operation = NULL, notice = NULL, notice_kind = "info",
+      adding_dataset=FALSE,upload_revision=0L,ignored_upload=NULL)
+    feedback <- workspace_action_feedback(state, output, session)
+    tell <- feedback$tell
+    attempt <- feedback$attempt
+    job_feedback_target <- NULL
+    jobs<-workspace_task_controller(repo,session,function(e)tell(paste("Operation not completed:",conditionMessage(e)),"danger",job_feedback_target),
+      function(){state$source_tick<-state$source_tick+1L;state$history_tick<-state$history_tick+1L})
+    start_job <- function(target, ...) {
+      if (!jobs$busy()) job_feedback_target <<- target
+      jobs$start(...)
+    }
+    shiny::observe({if(jobs$busy()){shiny::invalidateLater(300,session);shiny::isolate(jobs$poll())}})
+    task_current<-function(ctx)identical(tryCatch(current_context()$token,error=function(e)NULL),ctx$token)
+    selected_version <- shiny::reactive({
+      if(isTRUE(state$adding_dataset))NULL else workspace_resource_version(repo,input$resource)
+    })
+    shiny::observeEvent(input$resource,{
+      if(isTRUE(state$adding_dataset)&&!is.null(input$resource)&&nzchar(input$resource))state$adding_dataset<-FALSE
+    },ignoreInit=TRUE,priority=100)
+    # Each fresh control has its own input ID so late uploads from retired
+    # controls cannot enter the new registration workflow.
+    upload_input_id<-shiny::reactive({
+      if(state$upload_revision==0L)"upload" else paste0("upload_",state$upload_revision)
+    })
+    current_upload<-shiny::reactive(input[[upload_input_id()]])
+    output$upload_control<-shiny::renderUI({
+      revision<-state$upload_revision
+      shiny::tagList(shiny::fileInput(ns(upload_input_id()),"Local files",multiple=TRUE,
+        buttonLabel="Choose files",placeholder="CSV, TSV, TXT or ZIP"),
+        if(revision>0L)shiny::tags$script(shiny::HTML(paste0(
+          "Shiny.setInputValue(",json_text(ns(upload_input_id())),",null,{priority:'event'});",
+          "Shiny.setInputValue(",json_text(ns("resource")),",'',{priority:'event'});",
+          "Shiny.setInputValue(",json_text(ns("config")),",null,{priority:'event'});",
+          "var box=document.getElementById(",json_text(ns("upload_control")),");if(box)box.scrollIntoView({block:'center'});",
+          "var e=document.getElementById(",json_text(ns(upload_input_id())),");if(e)e.focus({preventScroll:true});"))))
+    })
+    begin_new_dataset<-function(){
+      if(jobs$busy())stop("Wait for the current workspace operation to finish before adding a dataset")
+      state$ignored_upload<-if(is.null(current_upload()))NULL else hash_text(json_text(as.list(current_upload())))
+      state$adding_dataset<-TRUE;state$upload_revision<-state$upload_revision+1L
+      state$preferred_version<-NULL;state$config_preference<-NULL
+      state$inspection<-NULL;state$inspection_operation<-NULL;state$preview_context<-NULL;state$parser_proposal<-NULL
+      state$validation_watch<-NULL;state$validation_preferred<-NULL
+      shiny::updateSelectInput(session,"config",choices=character(),selected=character())
+      shiny::updateCheckboxGroupInput(session,"validation_families",selected=character())
+      state$source_tick<-state$source_tick+1L
+      bslib::nav_select("page",selected="validation",session=session)
+      shiny::updateTabsetPanel(session,"view",selected="config")
+      tell("Upload and register files to begin a new validation. Existing datasets remain available.","info","register")
+    }
     lifecycle <- workspace_lifecycle(input, output, session, repo, state, tell, attempt, selected_version)
     refresh_configs <- function(version, selected = NULL) {
       if (!is.null(selected)) state$config_preference <- selected
@@ -35,17 +82,26 @@ workspace_server <- function(id, repo) {
       shiny::updateSelectInput(session, "config", choices = choices, selected = selected)
       state$config_preference <- NULL
     }, ignoreNULL = FALSE)
+    resource_select_state<-NULL
     shiny::observe({
       lifecycle$snapshot()
       files <- workspace_file_inventory(repo, lifecycle$view())
       choices <- stats::setNames(files$resource_id, files$label)
-      selected <- shiny::isolate(input$resource)
-      preferred <- shiny::isolate(state$preferred_version)
+      if(isTRUE(state$adding_dataset))choices<-c("Choose a registered dataset"="",choices)
+      selected <- input$resource
+      preferred <- state$preferred_version
       use_preferred <- !is.null(preferred) && preferred %in% files$version_id
       if (use_preferred) selected <- files$resource_id[match(preferred, files$version_id)]
-      if (is.null(selected) || !selected %in% choices) selected <- if (length(choices)) choices[[1]] else character()
-      shiny::updateSelectInput(session, "resource", choices = choices, selected = selected)
-      if (use_preferred) state$preferred_version <- NULL
+      if(isTRUE(state$adding_dataset))selected<-"" else
+        if (is.null(selected) || !selected %in% choices) selected <- if (length(choices)) choices[[1]] else character()
+      selection<-list(choices=choices,selected=selected)
+      if(!identical(selection,resource_select_state)) {
+        shiny::updateSelectInput(session,"resource",choices=choices,selected=selected)
+        resource_select_state<<-selection
+      }
+      # A background write may already be visible in the cached inventory.
+      # Keep the explicit version preference until the browser echoes it back.
+      if(use_preferred&&identical(input$resource,selected))state$preferred_version<-NULL
     })
     shiny::observeEvent(selected_version(), {
       if (is.null(selected_version()) || !nzchar(selected_version())) {
@@ -92,19 +148,25 @@ workspace_server <- function(id, repo) {
       state$inspection <- NULL
       state$inspection_operation <- NULL
     }, ignoreInit = TRUE)
-    shiny::observeEvent(input$register, attempt(function() {
-      if (is.null(input$upload)) stop("Select at least one file")
-      signature <- hash_text(json_text(as.list(input$upload)))
+    shiny::observeEvent(input$register, attempt(target="register", function() {
+      if (is.null(current_upload())) stop("Select at least one file")
+      signature <- hash_text(json_text(as.list(current_upload())))
+      if(identical(signature,state$ignored_upload))stop("Choose files for the new dataset before registering")
       if (identical(signature, state$registered_upload)) { tell("These files are already registered. Choose a new upload to register them again.", "info"); return() }
-      title <- paste(input$upload$name, collapse = ", ")
-      result <- register_uploaded_inputs(repo, input$upload, title, workspace_actor(input))
-      state$registered_upload <- signature
-      state$preferred_version <- result$version_id
-      state$source_tick <- state$source_tick + 1L
-      shiny::updateTabsetPanel(session,"view",selected="config")
-      tell("Inputs registered. Original files are preserved; you can configure how they are read.")
+      title <- paste(current_upload()$name, collapse = ", ")
+      selection<-list(resource=input$resource,config=input$config)
+      tell("Registering inputs and detecting reading settings...","info")
+      start_job("register","register",list(upload=current_upload(),title=title,actor=workspace_actor(input)),
+        function()identical(signature,hash_text(json_text(as.list(current_upload()))))&&
+          identical(selection,list(resource=input$resource,config=input$config)),function(result){
+          state$registered_upload<-signature;state$preferred_version<-result$version_id
+          state$adding_dataset<-FALSE;state$ignored_upload<-NULL
+          state$source_tick<-state$source_tick+1L
+          shiny::updateTabsetPanel(session,"view",selected="config")
+          tell("Inputs registered. Original files are preserved; you can configure how they are read.",target="register")
+        },mutating=TRUE)
     }))
-    shiny::observeEvent(input$init_config, attempt(function() {
+    shiny::observeEvent(input$init_config, attempt(target="init_config", function() {
       shiny::req(selected_version())
       row <- lifecycle$selected()
       if (lifecycle$view() != "active" || nrow(row) != 1L || !identical(selected_version(), row$version_id)) stop("Select an active version")
@@ -113,7 +175,7 @@ workspace_server <- function(id, repo) {
       refresh_configs(selected_version(), cfg$config_id)
       tell("Initial configuration saved.")
     }))
-    shiny::observeEvent(input$save, attempt(function() {
+    shiny::observeEvent(input$save, attempt(target="save", function() {
       ctx <- check_form()
       revisions <- list_configurations(repo, ctx$version_id)
       if (ctx$config$config_id != utils::tail(revisions$config_id, 1)) stop("The selected revision is historical: select the latest revision before saving.")
@@ -132,20 +194,23 @@ workspace_server <- function(id, repo) {
         source_sha256=ctx$resource$sha256,answer=parsers[[ctx$resource_id]],applied_value=parsers[[ctx$resource_id]],
         approved=TRUE,actor_id=workspace_actor(input),evidence="Reading settings confirmed with Save and generate preview",approved_at=utc_now())))
       state$inspection<-NULL;state$inspection_operation<-NULL
-      saved <- save_configuration(repo, ctx$version_id, parsers = parsers, metadata = ctx$config$metadata,
+      configuration<-list(version_id=ctx$version_id,parsers=parsers,metadata=ctx$config$metadata,
         schema = ctx$config$schema, parser_detection = evidence,
         expected_revision = ctx$config$revision, actor_id = workspace_actor(input), expected_workspace_revision = ctx$workspace_revision,
         clarifications=receipts)
-      state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=saved$config_id)
-      refresh_configs(ctx$version_id, saved$config_id)
-      state$source_tick <- state$source_tick + 1L
-      on.exit({state$history_tick<-state$history_tick+1L},add=TRUE)
-      result<-run_workspace_inspection(repo,ctx$version_id,saved$config_id,workspace_actor(input),ctx$workspace_revision)
-      state$inspection<-result$inspection;state$inspection_operation<-result$operation_id
-      feedback<-preview_feedback(result$inspection,ctx$resource_id,paste("Revision",saved$revision,"saved."))
-      tell(feedback$message,feedback$kind)
+      tell("Saving reading settings and generating preview...","info")
+      start_job("save","save_preview",list(context=ctx,actor=workspace_actor(input),configuration=configuration),
+        function()task_current(ctx),function(result){
+          saved<-result$saved
+          state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=saved$config_id)
+          refresh_configs(ctx$version_id,saved$config_id)
+          state$source_tick<-state$source_tick+1L
+          state$inspection<-result$inspection;state$inspection_operation<-result$operation_id
+          feedback<-preview_feedback(result$inspection,ctx$resource_id,paste("Revision",saved$revision,"saved."))
+          tell(feedback$message,feedback$kind,"save")
+        },mutating=TRUE)
     }))
-    shiny::observeEvent(input$detect, attempt(function() {
+    shiny::observeEvent(input$detect, attempt(target="detect", function() {
       ctx <- check_form()
       if(ctx$config$config_id!=utils::tail(list_configurations(repo,ctx$version_id)$config_id,1))stop("Select the latest revision before detection")
       if(!is_standalone_table(ctx$resource$original_name))stop("Review archive member settings under Validation")
@@ -153,34 +218,30 @@ workspace_server <- function(id, repo) {
       if(is.null(previous)||!identical(previous$token,ctx$token))previous<-NULL
       settings<-parser_form_settings(input,if(is.null(previous))ctx$config$parsers[[ctx$resource_id]] else previous$parser)
       manual<-parser_explicit_fields(ctx$config,ctx$resource_id,settings,previous)
-      verified<-verify_input(repo,ctx$version_id)
-      if(!verified$ok)stop("Input integrity failed before detection")
-      resource<-verified$resources[verified$resources$resource_id==ctx$resource_id,,drop=FALSE]
-      detected<-detect_parser(resource$owned_path,resource$original_name,settings=settings,manual_fields=manual)
-      if(!verify_input(repo,ctx$version_id)$ok)stop("Input integrity changed during detection")
-      detected$resource_sha256<-resource$sha256;detected$detected_at<-utc_now()
-      state$parser_proposal<-list(token=ctx$token,form_token=hash_text(paste(ctx$token,new_id(repo,"reading_draft"),sep=":")),
-        parser=detected$parser,evidence=detected,manual_fields=as.list(manual))
-      state$inspection<-NULL;state$inspection_operation<-NULL;state$preview_context<-NULL
-      tell("Detection proposals updated; not saved. Review the visible settings, then use Save and generate preview.","info")
+      tell("Detecting reading settings...","info")
+      start_job("detect","detect",list(context=ctx,actor=workspace_actor(input),settings=settings,manual=manual),
+        function()task_current(ctx)&&identical(ctx$config$config_id,utils::tail(list_configurations(repo,ctx$version_id)$config_id,1))&&
+          identical(settings,parser_form_settings(input,if(is.null(previous))ctx$config$parsers[[ctx$resource_id]] else previous$parser)),function(detected){
+          state$parser_proposal<-list(token=ctx$token,form_token=hash_text(paste(ctx$token,new_id(repo,"reading_draft"),sep=":")),
+            parser=detected$parser,evidence=detected,manual_fields=as.list(manual))
+          state$inspection<-NULL;state$inspection_operation<-NULL;state$preview_context<-NULL
+          tell("Detection proposals updated; not saved. Review the visible settings, then use Save and generate preview.","info","detect")
+        })
     }))
-    shiny::observeEvent(input$inspect, attempt(function() {
+    shiny::observeEvent(input$inspect, attempt(target="inspect", function() {
       ctx <- check_form()
       # A rerun cannot keep presenting a prior success if the new attempt fails.
       state$inspection <- NULL
       state$inspection_operation <- NULL
-      on.exit({ state$history_tick <- state$history_tick + 1L }, add = TRUE)
-      result <- run_workspace_inspection(repo, ctx$version_id, ctx$config$config_id, workspace_actor(input), ctx$workspace_revision)
-      state$inspection <- result$inspection
-      state$inspection_operation <- result$operation_id
-      state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=ctx$config$config_id)
-      shiny::updateTabsetPanel(session, "view", selected = "config")
-      feedback<-preview_feedback(result$inspection,ctx$resource_id,"Preview attempt recorded in history.")
-      tell(feedback$message,feedback$kind)
+      tell("Generating preview...","info")
+      start_job("inspect","inspect",list(context=ctx,actor=workspace_actor(input)),function()task_current(ctx),function(result){
+        state$inspection<-result$inspection;state$inspection_operation<-result$operation_id
+        state$preview_context<-list(version=ctx$version_id,resource=ctx$resource_id,config=ctx$config$config_id)
+        shiny::updateTabsetPanel(session,"view",selected="config")
+        feedback<-preview_feedback(result$inspection,ctx$resource_id,"Preview attempt recorded in history.")
+        tell(feedback$message,feedback$kind,"inspect")
+      },mutating=TRUE)
     }))
-    output$notice <- shiny::renderUI({
-      if (!is.null(state$notice)) shiny::div(class = paste0("alert alert-", state$notice_kind), role = "status", state$notice)
-    })
     output$resource_summary <- shiny::renderUI({
       if (!nrow(lifecycle$selected()) || is.null(selected_version()) || !nzchar(selected_version()) ||
           is.null(input$resource) || !nzchar(input$resource)) return(shiny::h2("Reading configuration"))
@@ -189,8 +250,12 @@ workspace_server <- function(id, repo) {
       shiny::req(nrow(x) == 1L)
       shiny::h2(paste("Reading configuration for", x$original_name))
     })
+    output$new_dataset_prompt<-shiny::renderUI({
+      if(is.null(selected_version()))shiny::p(class="field-help","Upload and register files to configure a new dataset, or choose a registered dataset above.")
+    })
     output$parser_form <- shiny::renderUI({
       lifecycle$configurations()
+      if(is.null(selected_version()))return(NULL)
       if (!nrow(lifecycle$selected())) return(NULL)
       shiny::req(selected_version())
       membership <- get_workspace_state(repo, selected_version())
@@ -315,7 +380,38 @@ workspace_server <- function(id, repo) {
       prepared_request=shiny::reactive(date_information$local$request),
       enabled=shiny::reactive("taxonomy"%in%input$validation_families))
     state$taxonomy_collect<-taxonomy_information$collect
-    list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation)
+    state$taxonomy_review_draft<-taxonomy_information$review_draft
+    state$taxonomy_review_confirm<-taxonomy_information$review_confirm
+    guided_review <- workspace_guided_review(input,output,session,current_context,state,date_information)
+    cleaning <- cleaning_server("cleaning",repo,current_context,
+      active=shiny::reactive(identical(input$view,"cleaning")),
+      validation_id=shiny::reactive({
+        request<-validation$cleaning_request()
+        if(!is.null(request)&&identical(request$token,current_context()$token))return(request$operation_id)
+        run<-validation$local$selected_run;if(is.null(run))NULL else run$operation_id
+      }),
+      on_applied=function(result){
+        state$source_tick<-state$source_tick+1L;state$history_tick<-state$history_tick+1L
+        tell(if(is.null(result$validation_error))"Selected corrections saved to a new version. Revalidation requested; further cleaning rounds remain available." else
+          paste("Changes saved. Revalidation needs attention:",result$validation_error),"info","cleaning-apply")
+      },on_results=function(result){
+        if(!is.null(result$version_id)) {
+          state$preferred_version<-result$version_id;state$config_preference<-result$config_id
+          state$source_tick<-state$source_tick+1L
+        }
+        if(!is.null(result$operation_id))state$validation_preferred<-result$operation_id
+        shiny::updateTabsetPanel(session,"view",selected="results")
+      },on_new_dataset=begin_new_dataset,on_next=function(){
+        bslib::nav_select("page",selected="validation",session=session)
+        shiny::updateTabsetPanel(session,"view",selected="selection")
+      })
+    handoff<-harmonisation_selection_server("handoff",repo,navigate=function(page){
+      if(identical(page,"selection")) {
+        bslib::nav_select("page",selected="validation",session=session)
+        shiny::updateTabsetPanel(session,"view",selected="selection")
+      } else bslib::nav_select("page",selected="harmonisation",session=session)
+    },actor=function()workspace_actor(input),refresh=shiny::reactive(state$source_tick))
+    list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation,cleaning=cleaning,handoff=handoff)
   })
 }
 

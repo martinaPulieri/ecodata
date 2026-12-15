@@ -37,6 +37,13 @@ submit_validation_run <- function(repo,version_id,config_id,actor_id,request_id,
       run<-get_validation_run(repo,old$operation_id)
       return(list(operation_id=old$operation_id,status=run$status))
     }
+    # Background workspace submissions must recheck their UI constraints while
+    # holding the writer. Direct/programmatic submission semantics are unchanged.
+    if(isTRUE(repo$workspace_submission_guard)) {
+      if(!identical(config_id,utils::tail(list_configurations(repo,version_id)$config_id,1)))stop("Select the latest configuration revision")
+      pending<-list_pending_operations(repo)
+      if(any(pending$version_id==version_id & pending$operation_type=="validation"))stop("A validation run is already queued or running")
+    }
     op<-submit_operation_locked(repo,version_id,config_id,"validation",request_id,actor_id,expected_workspace_revision,verify_bytes=FALSE)
     cfg<-get_configuration(repo,config_id); manifest<-get_input(repo,version_id)
     frozen<-contract_copy(list(version_id=version_id,config_id=config_id,config_hash=cfg$context_hash,
@@ -205,7 +212,10 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
     run<-get_validation_run(repo,operation_id);f<-run$frozen
     if(!identical(validation_code_fingerprint(),f$code_hash))stop("Application code differs from the frozen request; submit a new run")
     if(get_configuration(repo,f$config_id)$context_hash!=f$config_hash)stop("Frozen configuration integrity mismatch")
-    cancelled<-function()get_validation_run(repo,operation_id)$cancel_requested
+    # One preparation slot per table, shared only by this worker's families.
+    # Reader integrity/workspace checks still run at every family boundary.
+    repo$table_preparation_cache<-new.env(parent=emptyenv())
+    cancelled<-function()validation_cancel_requested(repo,operation_id)
     families<-list()
     for(family in unlist(run$request$families)) {
       if(cancelled())break
@@ -256,7 +266,8 @@ execute_validation_run <- function(runtime_root,operation_id,worker_token) {
     }
     result<-contract_copy(list(contract_version=if(is.null(f$calendar_rules))"validation-run-1.0" else "validation-run-1.1",operation_id=operation_id,
       version_id=f$version_id,config_id=f$config_id,config_hash=f$config_hash,frozen_hash=run$frozen_hash,
-      status=status,calendar_validation=!is.null(f$calendar_rules),families=families))
+      status=status,calendar_validation=!is.null(f$calendar_rules),families=families,
+      source_inventory=attr(repo$table_preparation_cache,"source_inventory")))
     validation_progress(repo,operation_id,worker_token,"run","running","Preparing and saving result batches; final integrity checks pending")
     persist_validation_result(repo,operation_id,worker_token,result)
     list(operation_id=operation_id,status=get_validation_run(repo,operation_id)$status)
@@ -315,6 +326,7 @@ start_validation_worker <- function(repo,operation_id) {
 #' @rdname start_validation_worker
 #' @export
 refresh_validation_workers <- function(repo) {
+  track_workspace_validations(repo)
   for(key in ls(validation_workers,all.names=TRUE)) {
     child<-get(key,envir=validation_workers)
     if(!identical(child$root,repo$root)||child$process$is_alive())next
@@ -325,6 +337,7 @@ refresh_validation_workers <- function(repo) {
         fail_unclaimed_validation_run(repo,child$operation_id,
           if(inherits(result,"error"))conditionMessage(result) else "Worker exited before claiming queued request")
     }
+    if(!is.null(child$receipt))unlink(child$receipt)
     rm(list=key,envir=validation_workers)
   }
   invisible(NULL)

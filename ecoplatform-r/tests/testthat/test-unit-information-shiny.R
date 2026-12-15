@@ -1,4 +1,5 @@
 test_that("single-box unit review navigates without confirmation and preserves per-measurement drafts",{
+  local_workspace_tasks()
   x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
     config=x$f$cfg,token="unit-context",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx()),after_save=function(saved)NULL),{
@@ -35,6 +36,7 @@ test_that("single-box unit review navigates without confirmation and preserves p
 })
 
 test_that("long measurement groups share fields but keep scope and unknown review independent",{
+  local_workspace_tasks()
   x<-unit_fixture("measurementType,measurementValue,measurementUnit\ntemperature,18,°C\nlength,12,mm\ntemperature,19,°C\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
     config=x$f$cfg,token="long-context",workspace_revision=0L))
@@ -56,6 +58,7 @@ test_that("long measurement groups share fields but keep scope and unknown revie
 })
 
 test_that("reopening saved review restores reviewed progress and declarations",{
+  local_workspace_tasks()
   x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
@@ -68,6 +71,7 @@ test_that("reopening saved review restores reviewed progress and declarations",{
 })
 
 test_that("additional declarations do not add measurements to navigation or progress",{
+  local_workspace_tasks()
   x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,
     config=x$f$cfg,token="declarations-context",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -87,6 +91,7 @@ test_that("additional declarations do not add measurements to navigation or prog
 })
 
 test_that("updating a review list never reapproves edited inputs or drops additional drafts",{
+  local_workspace_tasks()
   x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=saved,token="update-context",workspace_revision=0L))
@@ -103,6 +108,7 @@ test_that("updating a review list never reapproves edited inputs or drops additi
 })
 
 test_that("reviewing a subset preserves other saved fields and original reviewer evidence",{
+  local_workspace_tasks()
   x<-unit_fixture()
   maps<-list(new_unit_source_mapping(x$table,0,list(kind="header",expression="°C"),confirmation=unit_confirm()),
     new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm()))
@@ -119,6 +125,7 @@ test_that("reviewing a subset preserves other saved fields and original reviewer
 })
 
 test_that("shared saved declarations remain positional and cannot duplicate their value scope",{
+  local_workspace_tasks()
   x<-unit_fixture("a,b\n1,2\n")
   m<-new_unit_source_mapping(x$table,c(0,1),list(kind="manual",expression="mm",reference="Protocol"),confirmation=unit_confirm())
   saved<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -136,6 +143,7 @@ test_that("shared saved declarations remain positional and cannot duplicate thei
 })
 
 test_that("overlapping row-unit declarations expose discrepancies in the preview",{
+  local_workspace_tasks()
   x<-unit_fixture("value,unitA,unitB\n1,mg/L,g/L\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="conflict-context",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -150,6 +158,7 @@ test_that("overlapping row-unit declarations expose discrepancies in the preview
 })
 
 test_that("metadata row drafts survive navigation and linked schemas have independent column selections",{
+  local_workspace_tasks()
   x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="metadata-context",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
     session$setInputs(prepare=1,table=x$table$table_id,values=c("0","1"));session$setInputs(start=1)
@@ -167,6 +176,7 @@ test_that("metadata row drafts survive navigation and linked schemas have indepe
 })
 
 test_that("row scope and explicitly shared fields are recorded in review and saving",{
+  local_workspace_tasks()
   x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="scope-context",workspace_revision=0L))
   shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
     session$setInputs(prepare=1,table=x$table$table_id,values="0");session$setInputs(start=1)
@@ -185,6 +195,7 @@ test_that("row scope and explicitly shared fields are recorded in review and sav
 })
 
 test_that("saved long-table types restore without creating an unconditional replacement",{
+  local_workspace_tasks()
   x<-unit_fixture("measurementType,value,unit\ntemperature,18,°C\nlength,12,mm\n")
   maps<-lapply(c("temperature","length"),function(type)new_unit_source_mapping(x$table,1,list(kind="column",position=2),
     scope=list(type_position=0,type_value=type),confirmation=unit_confirm()))
@@ -203,6 +214,7 @@ test_that("saved long-table types restore without creating an unconditional repl
 })
 
 test_that("a cached table picker cannot cross the current resource boundary",{
+  local_workspace_tasks()
   repo<-new_test_repo();files<-c(write_fixture("first_mm\n1\n"),write_fixture("second_mm\n2\n"))
   v<-register_input(files,list(),repo);cfg<-make_config(repo,v$version_id)
   prep<-read_validation_tables(repo,v$version_id,cfg$config_id)

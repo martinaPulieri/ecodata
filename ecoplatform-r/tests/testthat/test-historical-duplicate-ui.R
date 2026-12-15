@@ -1,4 +1,5 @@
 test_that("legacy scientific API results remain readable through the current workspace",{
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture('id,date,place,lat,lon,datum,value\na,2020,A,1,2,D,5\nb,2020,A,1,2,D,5\nc,2020,A,,,D,5\nd,2020,A,9,8,D,5\n'))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id,families="scientific_duplicates")
   cfg<-save_scientific_duplicate_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,

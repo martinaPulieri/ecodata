@@ -59,6 +59,13 @@ their approved conservative rules. No dataset coordinates are transformed.
 
 ## Optional compatible references
 
+Italian administrative areas and Veneto lagoon references can now be prepared
+as a pinned offline bundle in WGS84 and Gauss–Boaga West/East. The existing
+Validation form includes locality type, exact parent-area scope, reference
+readiness and an independent locality review margin. Results retain matched
+feature identity and distance evidence. See [geographical locality checks](geographical-locality-checks.md)
+for source licences, installation, limitations and the Configuration → Validation → Results workflow.
+
 The default pinned Natural Earth bundle provides WGS84 screening; it does not
 provide locality boundaries or projected layers. These are never downloaded or
 manufactured during validation. Consequently projected/locality checks may be

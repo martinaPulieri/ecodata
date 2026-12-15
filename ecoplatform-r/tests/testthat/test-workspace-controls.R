@@ -1,4 +1,5 @@
 test_that("registration works without the removed title and operator fields", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   path <- write_fixture()
   upload <- data.frame(name = "observations.csv", size = file.info(path)$size,
@@ -17,6 +18,7 @@ test_that("registration works without the removed title and operator fields", {
 })
 
 test_that("File resolves its version and cannot save an old configuration to another file", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   a <- register_fixture(repo)
   b <- register_fixture(repo)
@@ -39,6 +41,7 @@ test_that("File resolves its version and cannot save an old configuration to ano
 })
 
 test_that("the file menu distinguishes duplicate names and excludes removed versions", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   a <- register_input(write_fixture(), list(), repo, original_names = "same.csv")
   b <- register_input(write_fixture(), list(), repo, original_names = "same.csv")
@@ -50,6 +53,7 @@ test_that("the file menu distinguishes duplicate names and excludes removed vers
 })
 
 test_that("file-only removal preserves multi-file originals and Undo restores them", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   v <- register_input(c(write_fixture(), write_fixture()), list(title = "Pair"), repo,
     original_names = c("one.csv", "two.csv"))

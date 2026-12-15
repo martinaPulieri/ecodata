@@ -1,4 +1,5 @@
 test_that("Shiny reads exact saved source selections and paginated historical results", {
+  local_workspace_tasks()
   repo <- new_test_repo();f <- full_fixture(repo,full_archive())
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","historical-pagination",0L,families=c("linkage","dates"))
   execute_validation_run(repo$root,op$operation_id,"pagination-worker")
@@ -26,6 +27,7 @@ test_that("Shiny reads exact saved source selections and paginated historical re
 })
 
 test_that("stale Shiny run buttons cannot submit another source or duplicate work", {
+  local_workspace_tasks()
   repo <- new_test_repo();a <- full_fixture(repo,full_archive());b <- full_fixture(repo,full_archive())
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -46,6 +48,7 @@ test_that("stale Shiny run buttons cannot submit another source or duplicate wor
 })
 
 test_that("removed-version result browsing stays available without authorising a new run", {
+  local_workspace_tasks()
   repo <- new_test_repo();f <- full_fixture(repo,full_archive())
   op <- submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","historical-ui",0L)
   execute_validation_run(repo$root,op$operation_id,"worker")

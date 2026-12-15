@@ -21,7 +21,7 @@ prepare_geographic_reference <- function(layers,lookup,manifest) {
   if(is.null(lookup))lookup<-data.frame(unit_id=character(),code=character(),name=character())
   if(!is.data.frame(lookup)||!all(c("unit_id","code","name")%in%names(lookup))||
     anyNA(lookup[,c("unit_id","code","name")]))stop("Invalid geographic lookup")
-  available<-list();geographies<-list();hashes<-list()
+  available<-list();geographies<-list();hashes<-list();locality_indexes<-list()
   for(key in c("countries","land","lakes","disputed")) {
     layer<-layers[[key]];available[[key]]<-!is.null(layer)
     if(is.null(layer))next
@@ -54,14 +54,17 @@ prepare_geographic_reference <- function(layers,lookup,manifest) {
       all(sf::st_is_valid(layer)%in%TRUE)&&!any(sf::st_is_empty(layer))&&
       all(as.character(sf::st_geometry_type(layer))%in%c("POLYGON","MULTIPOLYGON"))&&
       (epsg==4326L||identical(sf::st_crs(layer)$units_gdal,"metre"))
+    if(isTRUE(valid)&&"locality_type"%in%names(layer))valid<-geographic_locality_layer_valid(layer)
     available[[role]]<-isTRUE(valid)
-    if(isTRUE(valid))hashes[[role]]<-digest::digest(sf::st_as_binary(sf::st_geometry(layer)),algo="sha256")
+    if(isTRUE(valid))hashes[[role]]<-digest::digest(list(geometry=sf::st_as_binary(sf::st_geometry(layer)),
+      attributes=sf::st_drop_geometry(layer)),algo="sha256")
+    if(isTRUE(valid)&&"locality_type"%in%names(layer))locality_indexes[[role]]<-prepare_locality_index(layer)
   }
   manifest$geometry_hashes<-hashes;manifest$lookup_hash<-hash_text(json_text(as.list(lookup)))
   manifest$spatial_software<-list(sf=as.character(utils::packageVersion("sf")),s2=as.character(utils::packageVersion("s2")))
   manifest$reference_hash<-hash_text(json_text(manifest))
   list(manifest=contract_copy(manifest),layers=layers,lookup=lookup,available=available,
-    geographies=geographies,verification_files=list())
+    geographies=geographies,locality_indexes=locality_indexes,verification_files=list())
 }
 
 geographic_reference_files_ok <- function(reference) {

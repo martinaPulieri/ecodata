@@ -68,7 +68,18 @@ workspace_geographic_information <- function(input,output,session,repo,current_c
         shiny::p(class="field-help",if(is.null(g))paste("Suggestion source:",info$datum$source) else "Previously registered selection; editable for this run."),
         if(identical(datum,"column"))field("crs"),
         shiny::div(class="parser-grid",lapply(c("country","country_code","locality","uncertainty"),field)),
+        shiny::div(class="parser-grid",
+          shiny::selectInput(ns(paste0(id,"locality_type")),"Locality type",geographic_locality_types(),
+            selected=draft("locality_type",if(is.null(g$locality$type))"unspecified" else g$locality$type)),
+          shiny::textInput(ns(paste0(id,"parent_area")),"Parent area (exact name or code, optional)",
+            draft("parent_area",if(is.null(g$locality$parent_area))"" else g$locality$parent_area))),
+        shiny::p(class="field-help","Select lagoon for LAGUNA, municipality for a comune, province or region for administrative areas. Names are matched only to reviewed references and aliases; sampling-station references are not included."),
+        geographic_reference_readiness_ui(input$validation_reference_root,datum,
+          {v<-input[[paste0(id,"locality_type")]];if(is.null(v))if(is.null(g$locality$type))"unspecified" else g$locality$type else v}),
         shiny::tags$details(shiny::tags$summary("Context, review margins and missing markers"),
+          shiny::numericInput(ns(paste0(id,"locality_margin")),"Locality-boundary review margin (metres)",
+            value=draft("locality_margin",geographic_locality_settings(g)$margin_m),min=0),
+          shiny::p(class="field-help","Default 100 m is a screening margin, not certified accuracy. Known reference accuracy and supplied coordinate uncertainty are added. Missing uncertainty or accuracy remains a limitation."),
           shiny::selectInput(ns(paste0(id,"country_context")),"Country context",
             c("Not specified"="unspecified","Current territorial context"="current","Historical territorial context"="historical"),
             selected=draft("country_context",if(is.null(g$country_context))"unspecified" else g$country_context)),
@@ -83,7 +94,7 @@ workspace_geographic_information <- function(input,output,session,repo,current_c
             value=draft(paste0("missing_",role),paste(unlist(g$missing_markers[[role]]),collapse="\n")),rows=2))))
     }))
   })
-  shiny::observeEvent(input$geo_save,attempt(function(){
+  shiny::observeEvent(input$geo_save,attempt(target="geo_save",function(){
     ctx<-check_form();payload<-input$geo_save;t<-selected_table();request<-prepared_request()
     if(is.null(t)||is.null(request)||!identical(payload$token,ctx$token)||
       !identical(payload$table_id,t$table_id)||!identical(request$config_id,ctx$config$config_id))
@@ -158,6 +169,9 @@ workspace_geographic_information <- function(input,output,session,repo,current_c
         crs=list(mode=if(datum=="column")"column" else if(nzchar(datum))"table" else "unknown",value=if(datum=="column")"" else datum,
           evidence="Geodetic Datum registered by Run validation"),evidence="Field selections registered by Run validation",
         environment_values=old$environment_values,
+        locality=list(type=value("locality_type",geographic_locality_settings(old)$type),
+          parent_area=value("parent_area",geographic_locality_settings(old)$parent_area),
+          margin_m=value("locality_margin",geographic_locality_settings(old)$margin_m)),
         missing_markers=markers,country_context=value("country_context",if(is.null(old$country_context))"unspecified" else old$country_context),
         territorial_expectation=value("territorial",isTRUE(old$territorial_expectation)),
         spatial_margins=list(country_m=value("country_margin",if(is.null(old$spatial_margins$country_m))5000 else old$spatial_margins$country_m),

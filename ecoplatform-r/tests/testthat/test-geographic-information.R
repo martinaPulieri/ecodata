@@ -4,6 +4,7 @@ geo_declaration <- function(t, group_id="sampling") list(table_id=t$table_id,
   evidence="Sampling coordinates confirmed")
 
 test_that("geographic suggestions never confirm roles or infer a CRS", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("latitude,longitude,countryCode\n41.9,12.5,IT\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   expect_length(r$geographic_fields,1)
@@ -16,6 +17,7 @@ test_that("geographic suggestions never confirm roles or infer a CRS", {
 })
 
 test_that("explicit geographic confirmation is append-only and never runs validation", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("lat,lon,countryCode\n0,0,NA\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   t<-r$preparation$tables[[1]];d<-geo_declaration(t)
@@ -39,6 +41,7 @@ test_that("explicit geographic confirmation is append-only and never runs valida
 })
 
 test_that("geographic form confirms fields without starting a scientific run", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("latitude,longitude,countryCode\n41.9,12.5,IT\n"))
   immediate<-function(repo,context){
     result<-prepare_date_information(repo,context$version_id,context$config$config_id,context$workspace_revision)
@@ -75,6 +78,7 @@ test_that("geographic form confirms fields without starting a scientific run", {
 })
 
 test_that("groups, optional roles, unknown CRS and row CRS preserve explicit scope", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("lat,lon,code,datum,habitat,uncertainty\n41,12,IT,WGS84,marine,100\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id);t<-r$preparation$tables[[1]]
   d<-geo_declaration(t);d$crs<-list(mode="unknown",value="",evidence="Not supplied")
@@ -91,6 +95,7 @@ test_that("groups, optional roles, unknown CRS and row CRS preserve explicit sco
 })
 
 test_that("malformed and forged geographic declarations cannot create a revision", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("lat,lon,code\n41,12,IT\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id);t<-r$preparation$tables[[1]];d<-geo_declaration(t)
   bad<-d;bad$columns<-c(latitude=0,longitude=0)
@@ -108,6 +113,7 @@ test_that("malformed and forged geographic declarations cannot create a revision
 })
 
 test_that("parser changes invalidate saved geography without automatic revival", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("lat,lon,code\n41,12,IT\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   saved<-save_geographic_declarations(repo,r,list(geo_declaration(r$preparation$tables[[1]])),"tester",TRUE)
@@ -122,6 +128,7 @@ test_that("parser changes invalidate saved geography without automatic revival",
 })
 
 test_that("duplicate headers are positional and descriptor evidence does not confirm CRS", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("value,value,countryCode\n41,12,IT\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   saved<-save_geographic_declarations(repo,r,list(geo_declaration(r$preparation$tables[[1]])),"tester",TRUE)
@@ -147,6 +154,7 @@ test_that("duplicate headers are positional and descriptor evidence does not con
 })
 
 test_that("geography and date declarations coexist across unrelated configuration edits", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("lat,lon,code,date\n41,12,IT,2020-03-15\n"))
   request<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)
   saved<-save_geographic_declarations(repo,request,list(geo_declaration(request$preparation$tables[[1]])),"tester",TRUE)
@@ -165,6 +173,7 @@ test_that("geography and date declarations coexist across unrelated configuratio
 })
 
 test_that("source and lifecycle boundaries reject stale or foreign geographic saves", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("lat,lon,code\n41,12,IT\n"))
   other<-full_fixture(repo,write_fixture("lat,lon,code\n51,0,GB\n"))
   r<-prepare_geographic_information(repo,f$v$version_id,f$cfg$config_id)

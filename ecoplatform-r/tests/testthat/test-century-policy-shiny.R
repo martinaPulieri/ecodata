@@ -1,4 +1,5 @@
 test_that("century controls default to unspecified and place the range alongside the policy", {
+  local_workspace_tasks()
   html<-as.character(date_century_policy_ui(identity,"date-format"))
   doc<-xml2::read_html(html)
   expect_equal(xml2::xml_attr(xml2::xml_find_first(doc,"//select[@id='date-format_century_mode']/option[@selected]"),"value"),"unspecified")
@@ -10,6 +11,7 @@ test_that("century controls default to unspecified and place the range alongside
 })
 
 test_that("rebuilding controls retains invalid and inactive century drafts", {
+  local_workspace_tasks()
   doc<-xml2::read_html(as.character(date_century_policy_ui(identity,"format",NULL,
     draft=list(mode="cutoff",base="1900",cutoff=99))))
   expect_equal(xml2::xml_attr(xml2::xml_find_first(doc,"//input[@id='format_century_cutoff']"),"value"),"99")
@@ -22,6 +24,7 @@ test_that("rebuilding controls retains invalid and inactive century drafts", {
 })
 
 test_that("draft collection binds century choices to the exact selected field and format", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,other\n24/05/11,2011-05-24\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   tables<-request$preparation$tables;fid<-function(i,j)paste0("format_",i,"_",j)
@@ -39,6 +42,7 @@ test_that("draft collection binds century choices to the exact selected field an
 })
 
 test_that("saved policies reload in Shiny with date format beside date field", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,other\n24/05/11,17/06/12\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   cfg<-save_date_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,
@@ -65,6 +69,7 @@ test_that("saved policies reload in Shiny with date format beside date field", {
 })
 
 test_that("Run checks rejects an invalid cutoff then saves and executes the reviewed policy", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n24/05/11\n29/02/00\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
@@ -104,6 +109,7 @@ test_that("Run checks rejects an invalid cutoff then saves and executes the revi
 })
 
 test_that("historical calendar rules retain their original two-digit-year limitation", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo,"date\n24/05/11\n","dmy-slash-yy")
   old_rules<-catalogue_snapshot(read_validation_catalogue("calendar-rules-1.0","calendar-rules-1.0"))
   testthat::with_mocked_bindings({id<-calendar_run(repo,f,"legacy-century")},

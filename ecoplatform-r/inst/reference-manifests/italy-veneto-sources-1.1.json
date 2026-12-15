@@ -1,0 +1,99 @@
+{
+  "reference_id": "geography-italy-veneto-1.1",
+  "sources": [
+    {
+      "id": "istat-2026",
+      "publisher": "ISTAT",
+      "source_release": "2026-01-01",
+      "file": "istat-2026.zip",
+      "sha256": "b011a590656c3a3ebc297fba80726a376aa843b6f164641cf6a4a990021a81d6",
+      "download_url": "https://www.istat.it/storage/cartografia/confini_amministrativi/generalizzati/2026/Limiti01012026_g.zip",
+      "source_url": "https://www.istat.it/notizia/confini-delle-unita-amministrative-a-fini-statistici-al-1-gennaio-2018-2/",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://www.istat.it/note-legali/",
+      "crs": "EPSG:32632",
+      "limitations": [
+        "Statistical boundaries, not legal authority",
+        "Generalised geometry; positional accuracy not uniformly certified",
+        "Pinned January snapshot may differ from later 2026 changes"
+      ]
+    },
+    {
+      "id": "arpav-water",
+      "publisher": "ARPAV",
+      "source_release": "Metadata published 2022-07-13; WFS snapshot retrieved 2026-12-11",
+      "file": "arpav-water.zip",
+      "sha256": "8950172d4ac18e3fdb6257d9f9d25cb181d0eddd1082c1fc205bd2ac147ab2b2",
+      "download_url": "https://gaia.arpa.veneto.it/geoserver/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=geonode:idrografia_specchio_acqua&outputFormat=SHAPE-ZIP",
+      "source_url": "https://geodati.gov.it/geoportale/visualizzazione-metadati/scheda-metadati?metadataid=arpa_ve:idrografia_specchio_acqua",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "crs": "EPSG:3003",
+      "accuracy_m": 1,
+      "limitations": [
+        "CTR-derived water surfaces at 1:10,000; other lagoon extents may be incomplete",
+        "Venice parent is replaced by the explicitly reviewed transitional-waterbody union",
+        "Unmatched names remain unresolved; independent equal-name features remain ambiguous"
+      ]
+    },
+    {
+      "id": "arpav-transition",
+      "publisher": "ARPAV",
+      "source_release": "2017-2019; metadata 2022-04-15; WFS snapshot 2026-12-11",
+      "file": "arpav-transition.zip",
+      "sha256": "31cdc405cafcb9af05db133661b4554ae70f2093aabc19aca3af728852a0ad04",
+      "download_url": "https://gaia.arpa.veneto.it/geoserver/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=geonode:Transizione_CI0&outputFormat=SHAPE-ZIP",
+      "source_url": "https://geodati.gov.it/geoportale/visualizzazione-metadati/scheda-metadati?metadataid=arpa_ve%3Acorpi_idrici_transizione",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "crs": "EPSG:3003",
+      "accuracy_m": 1,
+      "limitations": [
+        "Only the reviewed fourteen Venice codes are used; other transitional waterbodies are not added as aliases",
+        "Later GIS geometry supports lagoon-parent screening, not certified 2011 shorelines or individual historical waterbody assignments"
+      ]
+    }
+  ],
+  "historical_suitability": {
+    "reviewed_on": "2026-12-14",
+    "observation_year": 2011,
+    "scope": "Laguna di Venezia parent-locality coherence screening; no claim that every polygon vertex is identical to 2011",
+    "decision": "Suitable for this 2011 dataset at lagoon-parent level, supported by the 2010 plan and station assignments in official monitoring reports",
+    "reviewed_codes": [
+      "CS",
+      "VLN",
+      "VLCS",
+      "EC",
+      "PNC2",
+      "ENC3",
+      "ENC4",
+      "ENC2",
+      "ENC1",
+      "PC3",
+      "PC1",
+      "PC4",
+      "PC2",
+      "PNC1"
+    ],
+    "evidence": [
+      {
+        "url": "https://www.arpa.veneto.it/temi-ambientali/acqua/acque-di-transizione/laguna-di-venezia/la-rete-di-monitoraggio/rete-stato-ambientale",
+        "supports": "Fourteen named waterbodies and map attributed to February 2010 management plan; ENC3 Chioggia included"
+      },
+      {
+        "url": "https://www.arpa.veneto.it/api/temi-ambientali/mare-e-lagune/rapporti-mare-lagune/acque-di-transizione/rapporti-finali-e-documenti-di-classificazione-laguna-di-venezia/risultati_monitoraggio_ecologico20102012_ispra_arpav.pdf/@@download/file",
+        "sha256": "31f91cf46d7f7634fed822d819208a1c2743353ed3ef2432fdde97e8d246d529",
+        "supports": "Official first monitoring-cycle report; 2011 waterbody and station assignments"
+      },
+      {
+        "url": "https://www.arpa.veneto.it/api/temi-ambientali/mare-e-lagune/rapporti-mare-lagune/acque-di-transizione/rapporti-finali-e-documenti-di-classificazione-laguna-di-venezia/risultati-monitoraggio-ecologico-2017-2019---laguna-di-venezia.pdf/@@download/file",
+        "supports": "M-AMBI comparison for 2011/2014/2019 retains ENC3 station grouping"
+      }
+    ],
+    "limitations": [
+      "No historical vector version or vertex-by-vertex equivalence was established",
+      "Retain 100 m review margin and positional/operation accuracy; observations near boundaries stay uncertain",
+      "Review does not establish historical validity of ISTAT 2026 administrative boundaries or other lagoon references"
+    ]
+  }
+}

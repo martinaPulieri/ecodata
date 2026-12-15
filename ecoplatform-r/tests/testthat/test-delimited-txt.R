@@ -1,4 +1,5 @@
 test_that("standalone delimited TXT uses byte detection and a recorded lexical preview", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   path<-write_fixture('id,eventDate,note\n001,2025-19-02,"a,b"\n002,2025-02-19 ,plain\n',".txt")
   x<-detect_parser(path)
@@ -22,6 +23,7 @@ test_that("standalone delimited TXT uses byte detection and a recorded lexical p
 })
 
 test_that("TXT tab-separated UTF-16 data is detected and can be redetected after an override", {
+  local_workspace_tasks()
   repo<-new_test_repo();path<-tempfile(fileext=".txt")
   bytes<-iconv("id\teventDate\n001\t2025-02-19\n",to="UTF-16LE",toRaw=TRUE)[[1]]
   writeBin(c(as.raw(c(255,254)),bytes),path)
@@ -36,6 +38,7 @@ test_that("TXT tab-separated UTF-16 data is detected and can be redetected after
 })
 
 test_that("TXT in Shiny offers explicit detection while arbitrary prose stays unresolved", {
+  local_workspace_tasks()
   repo<-new_test_repo();path<-write_fixture("id,eventDate\n001,2025-02-19\n",".txt")
   v<-register_uploaded_inputs(repo,data.frame(name="trait.txt",size=file.info(path)$size,type="text/plain",datapath=path),"Trait UI","tester")
   shiny::testServer(workspace_server,args=list(repo=repo),{

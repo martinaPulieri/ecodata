@@ -1,4 +1,5 @@
 test_that("timezone-unspecified timestamps infer their own format without assuming UTC", {
+  local_workspace_tasks()
   expect_equal(infer_date_format(c("2009-06-29T00:00:00","2009-06-25T00:00:00"))$selected,"timestamp-no-zone")
   expect_equal(infer_date_format("2009-06-29T00:00:00Z")$selected,"timestamp-z")
   expect_null(infer_date_format(c("2009-06-29T00:00:00","2009-06-29T00:00:00Z"))$selected)
@@ -6,6 +7,7 @@ test_that("timezone-unspecified timestamps infer their own format without assumi
 })
 
 test_that("a declared timestamp without timezone validates exactly and preserves source text", {
+  local_workspace_tasks()
   repo<-new_test_repo()
   f<-full_fixture(repo,write_fixture(paste0("id,date\n1,2009-06-29T00:00:00\n",
     "2,2009-06-29T00:00:00Z\n3,2009-06-29\n4,2009-06-29T00:00:00+02:00\n5, 2009-06-29T00:00:00\n")))
@@ -27,6 +29,7 @@ test_that("a declared timestamp without timezone validates exactly and preserves
 })
 
 test_that("the Validation panel displays activity for a queued run and hides it after cancellation", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive())
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -43,6 +46,7 @@ test_that("the Validation panel displays activity for a queued run and hides it 
 })
 
 test_that("validation shows indeterminate activity only for pending work", {
+  local_workspace_tasks()
   for(status in c("queued","running")) {
     run<-list(status=status,progress=data.frame(family="dates",status=status,message="Reading configured dates"))
     html<-as.character(validation_activity_indicator(run))

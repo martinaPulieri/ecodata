@@ -1,4 +1,5 @@
 test_that("mixed date groups agree across core saved payload SQL and summaries without changing source", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_workflow_fixture(repo)
   before<-get_input(repo,f$v$version_id)$resources
   original<-readBin(before$owned_path,"raw",n=file.info(before$owned_path)$size)
@@ -42,6 +43,7 @@ test_that("mixed date groups agree across core saved payload SQL and summaries w
 })
 
 test_that("a queued calendar run keeps its confirmed format after a later edit and repeats deterministically", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo)
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","workflow-frozen",families="dates")
   req<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
@@ -62,6 +64,7 @@ test_that("a queued calendar run keeps its confirmed format after a later edit a
 })
 
 test_that("fresh Shiny filters reconcile a mixed saved source with SQL and retain original values", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_workflow_fixture(repo);saved_id<-calendar_run(repo,f,"workflow-ui")
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="tester",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id,

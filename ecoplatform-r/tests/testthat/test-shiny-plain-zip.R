@@ -1,4 +1,5 @@
 test_that("Shiny plain-member settings use review approval and preserve sibling pending state", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,plain_zip_fixture())
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="owner",version=f$v$version_id,resource=f$v$resource_ids[1],config=f$cfg$config_id)
@@ -24,6 +25,7 @@ test_that("Shiny plain-member settings use review approval and preserve sibling 
 })
 
 test_that("Shiny plain ZIP relationship review names both actual members and keys", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,plain_zip_fixture())
   cfg<-approve_zip_settings(repo,f$v$version_id,f$cfg$config_id,"Occurrence.tsv")
   cfg<-approve_zip_settings(repo,f$v$version_id,cfg$config_id,"MeasurementOrFact.tsv")

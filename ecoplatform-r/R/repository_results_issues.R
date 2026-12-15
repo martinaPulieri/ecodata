@@ -2,7 +2,7 @@
 # Successes stay in the original full-record views, not in this issue table.
 query_results_issues <- function(repo, operation_id, kind="all_issues", page=1L, page_size=25L) {
   get_validation_run(repo,operation_id)
-  kind<-contract_enum(kind,c("all_issues","dates","calendar","geography","structure","linkage","units","categories","taxonomy",
+  kind<-contract_enum(kind,c("all_issues","date_checks","dates","calendar","geography","structure","linkage","units","categories","taxonomy",
     "duplicate_check","duplicates","scientific_duplicates","findings","checks"),"issue kind")
   page<-integer_bound(page,"page",.Machine$integer.max)
   page_size<-integer_bound(page_size,"page_size",200L)
@@ -10,7 +10,7 @@ query_results_issues <- function(repo, operation_id, kind="all_issues", page=1L,
   joins<-"LEFT JOIN validation_mappings m ON m.operation_id=d.operation_id AND m.family=d.family AND m.mapping_index=d.mapping_index"
   # In the combined view, calendar output supersedes its corresponding lexical
   # date issue. Date formats still exposes all its own adverse classifications.
-  date_gate<-if(kind=="all_issues")paste("AND NOT EXISTS (SELECT 1 FROM validation_rows c WHERE c.operation_id=d.operation_id",
+  date_gate<-if(kind%in%c("all_issues","date_checks"))paste("AND NOT EXISTS (SELECT 1 FROM validation_rows c WHERE c.operation_id=d.operation_id",
     "AND c.family='calendar' AND c.mapping_index=d.mapping_index AND c.row_number=d.row_number",
     "AND ((d.status='unrecognised' AND c.status='format_mismatch') OR (d.status='missing' AND c.status='missing')",
     "OR (d.status='incomplete' AND c.status='incomplete') OR (d.status='not_evaluated' AND c.status='not_assessed')))") else ""
@@ -25,6 +25,7 @@ query_results_issues <- function(repo, operation_id, kind="all_issues", page=1L,
     "('valid_date','valid_month_year','valid_year','valid_date_component','valid_date_components'))",
     "OR (d.family='dates' AND d.status<>'recognised'",date_gate,")))")
   where<-switch(kind,all_issues="1=1",findings="entry_kind='finding'",checks="1=0",
+    date_checks="family IN ('dates','calendar')",
     duplicate_check="family IN ('duplicates','scientific_duplicates')","family=?")
   args<-list(operation_id,operation_id)
   if(identical(where,"family=?"))args<-c(args,list(kind))

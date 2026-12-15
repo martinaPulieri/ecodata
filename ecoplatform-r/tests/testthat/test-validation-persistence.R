@@ -8,7 +8,7 @@ test_that("v2 upgrades atomically with a verified v2 backup and preserved record
   DBI::dbDisconnect(con)
   repo <- open_repository(root)
   withr::defer(close_repository(repo))
-  expect_equal(DBI::dbGetQuery(repo$con, "PRAGMA user_version")[[1]], 3L)
+  expect_equal(DBI::dbGetQuery(repo$con, "PRAGMA user_version")[[1]], 4L)
   expect_true(DBI::dbExistsTable(repo$con, "validation_results"))
   expect_equal(list_inputs(repo)$version_id, "old-version")
   backups <- list.files(file.path(root, "backups"), "[.]sqlite$", full.names = TRUE)

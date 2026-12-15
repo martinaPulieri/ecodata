@@ -80,6 +80,7 @@ geographic_declaration <- function(table,d,cfg,actor_id) {
   markers<-if(is.null(d$missing_markers))NULL else coordinate_markers(d$missing_markers)
   spatial<-geographic_spatial_settings(d)
   contract_copy(list(group_id=d$group_id,table=table$schema,columns=bindings,crs=crs,missing_markers=markers,
+    locality=geographic_locality_settings(d),
     spatial_margins=spatial$spatial_margins,territorial_expectation=spatial$territorial_expectation,country_context=spatial$country_context,
     environment_values=env,status="confirmed",source="user",actor_id=actor_id,
     evidence=d$evidence,confirmed_at=utc_now(),base_config_id=cfg$config_id,

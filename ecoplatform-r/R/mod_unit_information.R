@@ -19,6 +19,9 @@ unit_information_server <- function(id,repo,current_context,check_context=functi
     local<-shiny::reactiveValues(preparation=NULL,items=list(),index=1L,generation=0L,confirmed=list(),baselines=list(),notice=NULL,token=NULL,
       editing_pairings=TRUE,setup_revision=0L,pairing_seed=NULL,pairing_baseline=NULL,pairing_baseline_raw=NULL,applied_pairings=NULL,replacement_fields=list(),retired_measurements=character())
     attempt<-function(fn)tryCatch(fn(),error=function(e){local$notice<-paste("Unit information:",conditionMessage(e));NULL})
+    jobs<-workspace_task_controller(repo,session,function(e)local$notice<-paste("Unit information:",conditionMessage(e)))
+    shiny::observe({if(jobs$busy()){shiny::invalidateLater(300,session);shiny::isolate(jobs$poll())}})
+    task_current<-function(ctx)identical(tryCatch(current_context()$token,error=function(e)NULL),ctx$token)
     prefix<-function(item)paste0("um_",substr(hash_text(paste(local$token,item$id,item$incarnation,if(is.null(item$edit_revision))0L else item$edit_revision)),1,16),"_")
     shiny::observeEvent(current_context()$token,{
       local$preparation<-NULL;local$items<-list();local$index<-1L;local$confirmed<-list();local$baselines<-list();local$notice<-NULL
@@ -48,9 +51,12 @@ unit_information_server <- function(id,repo,current_context,check_context=functi
       check_context();ctx<-current_context()
       latest<-utils::tail(list_configurations(repo,ctx$version_id)$config_id,1)
       if(!identical(latest,ctx$config$config_id))stop("Select the latest configuration revision")
-      local$preparation<-read_validation_tables(repo,ctx$version_id,ctx$config$config_id,
-        expected_workspace_revision=ctx$workspace_revision)
-      local$notice<-"Select measurement fields and start the review. No unit checks have run."
+      local$notice<-"Loading measurement fields..."
+      jobs$start("prepare_units",list(context=ctx),function()task_current(ctx)&&
+        identical(ctx$config$config_id,utils::tail(list_configurations(repo,ctx$version_id)$config_id,1)),function(result){
+          local$preparation<-result
+          local$notice<-"Select measurement fields and start the review. No unit checks have run."
+        })
     }))
     output$setup<-shiny::renderUI({
       prep<-local$preparation;if(is.null(prep))return(NULL)
@@ -553,8 +559,11 @@ unit_information_server <- function(id,repo,current_context,check_context=functi
           mappings[[length(mappings)+1L]]<-old
         }
       }
-      saved<-save_unit_information(repo,ctx$version_id,mappings,ctx$config$revision,workspace_actor(input),replace_mapping_ids=replaced)
-      after_save(saved);local$notice<-"Unit-source associations saved. QUDT comparison will run when you click Run checks; see Results afterwards. The original dataset is unchanged."
+      local$notice<-"Saving unit information..."
+      jobs$start("save_units",list(context=ctx,actor=workspace_actor(input),mappings=mappings,replaced=replaced),
+        function()task_current(ctx),function(saved){
+          after_save(saved);local$notice<-"Unit-source associations saved. QUDT comparison will run when you click Run checks; see Results afterwards. The original dataset is unchanged."
+        },mutating=TRUE)
     }))
     output$notice<-shiny::renderUI({if(!is.null(local$notice))shiny::p(role="status",`aria-live`="polite",local$notice)})
     list(local=local,reviewed_count=reviewed_count)

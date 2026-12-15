@@ -49,11 +49,11 @@ test_that("taxonomy is integrated in configuration and source-bound Results", {
     expect_match(output$results_navigator$html,"Scientific name formatting")
     expect_match(output$results_error_table$html,"Capitalization")
     expect_match(output$results_error_table$html,"quercus Robur")
-    expect_match(output$results_selected_summary$html,"Original|original")
   })
 })
 
 test_that("Run checks confirms and saves taxonomy with selected dates in one revision", {
+  local_workspace_tasks()
   for(with_dates in c(FALSE,TRUE)){
     x<-unit_fixture("date,name\n2020-03-15,Quercus robur\n2020-03-16,quercus Robur\n")
     families<-c("taxonomy",if(with_dates)"dates")

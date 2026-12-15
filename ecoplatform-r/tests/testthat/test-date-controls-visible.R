@@ -1,4 +1,5 @@
 test_that("all date controls exist before a date field has been selected", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,other\n24/05/11,2011-05-24\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   rendered<-function(html)if(is.null(html)||!nzchar(html))"<div></div>" else html
@@ -30,6 +31,7 @@ test_that("all date controls exist before a date field has been selected", {
 })
 
 test_that("century controls enable only the policy parameters that apply", {
+  local_workspace_tasks()
   inspect<-function(policy=NULL,pattern="dmy-slash-yy",available=TRUE)xml2::read_html(as.character(
     date_century_policy_ui(identity,"format",policy,pattern_id=pattern,available=available)))
   disabled<-function(doc,part)length(xml2::xml_find_all(doc,paste0("//*[@id='format_century_",part,"'][@disabled]")))==1L
@@ -46,6 +48,7 @@ test_that("century controls enable only the policy parameters that apply", {
 })
 
 test_that("split formats wait for components and structure round trips retain drafts", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("day,month,year\n24,5,2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -76,6 +79,7 @@ test_that("split formats wait for components and structure round trips retain dr
 })
 
 test_that("switching fields and formats retains separate century drafts", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("first,second\n24/05/11,17/06/12\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{

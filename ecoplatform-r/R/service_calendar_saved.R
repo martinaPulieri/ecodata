@@ -33,18 +33,20 @@ saved_calendar_evaluation<-function(dates,rules,cancelled=function()FALSE,progre
       for(i in batch) {
         if((i-1L)%%128L==0L)poll_linkage_cancellation(cancelled)
         r<-m$rows[[i]];mapping<-r$mapping
-        ready<-identical(m$status,"completed")&&!identical(r$status,"not_evaluated")&&!pattern_disabled
+        approved_pattern<-cleaning_approved_record_pattern(r)
+        ready<-identical(m$status,"completed")&&!identical(r$status,"not_evaluated")&&(!pattern_disabled||!is.null(approved_pattern))
         # A pattern-shaped value rejected by the lexical engine has conflicting
         # declarations (for example a different recorded date order), not a
         # successfully matched format. Do not bypass that gate with the core.
         conflict<-ready&&!is.null(mapping$declared_pattern)&&identical(r$status,"unrecognised")&&
           date_pattern_match(r$original_values,catalogue$patterns[[mapping$declared_pattern]])
         ready<-ready&&!conflict
-        key<-hash_text(json_text(list(r$original_values,ready)))
+        effective_pattern<-if(!is.null(approved_pattern))approved_pattern else mapping$declared_pattern
+        key<-hash_text(json_text(list(r$original_values,ready,effective_pattern)))
         if(exists(key,envir=cache,inherits=FALSE))a<-get(key,envir=cache) else {
-          a<-calendar_date_from_catalogue(r$original_values,mapping$declared_pattern,
+          a<-calendar_date_from_catalogue(r$original_values,effective_pattern,
             ready&&isTRUE(mapping$confirmed),catalogue,
-            if(identical(rules$version,"calendar-rules-1.1"))mapping$century_policy else NULL)
+            if(identical(rules$version,"calendar-rules-1.1")&&is.null(approved_pattern))mapping$century_policy else NULL)
           if(identical(rules$version,"calendar-rules-1.0")) {
             a$contract_version<-rules$snapshot$assessment_contract
             a$engine_version<-rules$snapshot$engine_version;a$policy_version<-rules$snapshot$policy_version

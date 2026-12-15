@@ -1,4 +1,5 @@
 test_that("overview edits are saved only with the public Run checks action", {
+  local_workspace_tasks()
   x<-unit_fixture("Temperature (C),length_mm\n12,3\n")
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=x$repo),{
@@ -25,6 +26,7 @@ test_that("overview edits are saved only with the public Run checks action", {
 })
 
 test_that("overview reloads when prepared information for the new context arrives", {
+  local_workspace_tasks()
   x<-unit_fixture("a_mm\n1\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="prepared-old",workspace_revision=0L))
   prep<-shiny::reactiveVal(x$preparation)
@@ -39,6 +41,7 @@ test_that("overview reloads when prepared information for the new context arrive
 })
 
 test_that("an incomplete saved unit-column draft opens for correction without crashing", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n1,mm\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="column"))
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -51,6 +54,7 @@ test_that("an incomplete saved unit-column draft opens for correction without cr
 })
 
 test_that("new overview contexts do not reuse cached association edits", {
+  local_workspace_tasks()
   x<-unit_fixture("a_mm\n1\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="overview-old",workspace_revision=0L))
   shiny::testServer(unit_overview_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -66,6 +70,7 @@ test_that("new overview contexts do not reuse cached association edits", {
 })
 
 test_that("overview renders editable grouped sources without legacy navigation or save controls", {
+  local_workspace_tasks()
   x<-unit_fixture("a_mm,b_g\n1,2\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="overview-ui",workspace_revision=0L))
   shiny::testServer(unit_overview_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -82,6 +87,7 @@ test_that("overview renders editable grouped sources without legacy navigation o
 })
 
 test_that("shared source edits survive changing to a heterogeneous measurement group", {
+  local_workspace_tasks()
   x<-unit_fixture("a,b_mm,unit\n1,2,mm\n")
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="overview-modes",workspace_revision=0L))
   shiny::testServer(unit_overview_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{

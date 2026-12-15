@@ -1,3 +1,14 @@
+# Cooperative checkpoints need only the committed receipt, not the immutable
+# snapshot. Worker entry and finalisation still verify the complete run.
+validation_cancel_requested <- function(repo, operation_id) {
+  scalar_text(operation_id,"operation_id")
+  row<-DBI::dbGetQuery(repo$con,paste(
+    "SELECT EXISTS(SELECT 1 FROM validation_cancellations c WHERE c.operation_id=v.operation_id) AS cancelled",
+    "FROM validation_requests v WHERE v.operation_id=?"),params=list(operation_id))
+  if(nrow(row)!=1L)stop("Unknown validation operation")
+  isTRUE(as.logical(row$cancelled[[1]]))
+}
+
 #' Retrieve a validation request and its persistent lifecycle/progress
 #' @param repo Open repository handle.
 #' @param operation_id Exact validation operation ID.

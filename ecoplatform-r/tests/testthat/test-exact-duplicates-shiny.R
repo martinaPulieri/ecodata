@@ -1,4 +1,5 @@
 test_that("guided duplicate-only runs ignore date drafts and safely show saved groups", {
+  local_workspace_tasks()
   repo <- new_test_repo()
   f <- full_fixture(repo,write_fixture('id,note\n01,"<script>"\n01,"<script>"\n'))
   request <- prepare_date_information(repo,f$v$version_id,f$cfg$config_id)

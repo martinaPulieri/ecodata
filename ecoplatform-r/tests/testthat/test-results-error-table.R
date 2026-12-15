@@ -1,4 +1,5 @@
 test_that("combined issues include calendar exceptions without successful rows", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo)
   id<-calendar_run(repo,f,"three-column-issues")
   all<-query_results_issues(repo,id,"all_issues",1L,100L)
@@ -18,6 +19,7 @@ test_that("combined issues include calendar exceptions without successful rows",
 })
 
 test_that("issue table has exactly three columns and retains escaped evidence", {
+  local_workspace_tasks()
   run<-list(frozen=list(resources=list(),structure_rules=NULL))
   entry<-list(family="structure",kind="finding",table_id=NULL,record=list(rule_id="STR-01",severity="warning",
     reason="Leading whitespace",original_values=list('<script>alert("source")</script>'),
@@ -35,6 +37,7 @@ test_that("issue table has exactly three columns and retains escaped evidence", 
 })
 
 test_that("the primary Results UI exposes only pagination controls beside the checks", {
+  local_workspace_tasks()
   html<-as.character(workspace_ui())
   doc<-xml2::read_html(html)
   panel<-xml2::xml_find_first(doc,"//*[@id='workspace-results_issue_panel']")
@@ -45,6 +48,7 @@ test_that("the primary Results UI exposes only pagination controls beside the ch
 })
 
 test_that("automatic unit findings render in the primary table with complete unit evidence", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n1,local_scale_A_984\n2,mm\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="column",position=1),confirmation=unit_confirm())
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -59,23 +63,28 @@ test_that("automatic unit findings render in the primary table with complete uni
   expect_match(html,"Complete saved record")
 })
 
-test_that("the primary Shiny table pages all checks and individual checks independently of legacy records", {
+test_that("the primary Shiny table defaults to findings and retains individual checks", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo);saved_id<-calendar_run(repo,f,"table-shiny")
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(actor="tester",resource=f$v$resource_ids[1],config=f$cfg$config_id,
       validation_result=saved_id,validation_detail="all_issues",results_issue_page=1,results_issue_page_size="5")
     validation$refresh();session$flushReact()
+    expect_equal(validation$issues()$total,query_results_issues(repo,saved_id,"findings")$total)
+    expect_match(output$results_selected_heading$html,"All findings")
+    expect_match(output$results_navigator$html,"All findings")
+    expect_false(grepl("All checks",output$results_navigator$html,fixed=TRUE))
+    session$setInputs(validation_detail="date_checks")
     expect_match(output$results_error_table$html,"Impossible date")
     expect_match(output$results_error_table$html,"30/02/2020")
-    expect_match(output$results_navigator$html,"All checks")
     expect_match(output$results_error_table$html,"Rule &amp; evidence")
-    session$setInputs(validation_detail="calendar")
     expect_true(validation$issues()$total>0)
     expect_equal(validation$calendar$details()$total,5L)
   })
 })
 
 test_that("core linkage findings display the core source rather than the extension binding", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,full_archive(core="id,occurrenceID,Date observed\n,obs-a,2020-03-15\nx,obs-b,2020-03-16\n",extension="coreid,value\nx,2\n"))
   op<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","core-issue-source",0L,families="linkage")
   execute_validation_run(repo$root,op$operation_id,"core-issue-worker")
@@ -90,6 +99,7 @@ test_that("core linkage findings display the core source rather than the extensi
 })
 
 test_that("saved geographic reason codes have readable explanations without losing raw evidence", {
+  local_workspace_tasks()
   run<-list(frozen=list(resources=list()))
   r<-list(rule_id="GEO-04",mapping_id="geo-map",reason="out_of_range",severity="critical",original_values=list('{"latitude":"124.56","longitude":"11.2"}'))
   html<-as.character(results_issue_table(list(list(family="geography",kind="finding",record=r)),run,list(geography_rule_names=list())))

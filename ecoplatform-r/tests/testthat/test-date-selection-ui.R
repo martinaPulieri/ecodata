@@ -1,4 +1,5 @@
 test_that("Missing information keeps dropdown suggestions but removes tables and approval buttons", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("notes,day,month,year,date\nx,03,04,2011,03/04/2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -20,6 +21,7 @@ test_that("Missing information keeps dropdown suggestions but removes tables and
 })
 
 test_that("Run reports missing columns and formats without saving or creating operations", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date\n2011-04-03\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -42,6 +44,7 @@ test_that("Run reports missing columns and formats without saving or creating op
 })
 
 test_that("split formats and distinct complete component selections are mandatory", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("day,month,year\n03,04,2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -65,6 +68,7 @@ test_that("split formats and distinct complete component selections are mandator
 })
 
 test_that("valid dropdown choices save and run without confirmation buttons or invented events", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("day,month,year\n30,02,2020\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   testthat::with_mocked_bindings({
@@ -86,6 +90,7 @@ test_that("valid dropdown choices save and run without confirmation buttons or i
 })
 
 test_that("guided edits never silently discard mixed saved date structures", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,day,month,year\n2011-04-03,03,04,2011\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id);tid<-request$preparation$tables[[1]]$table_id
   saved<-save_date_declarations(repo,request,list(list(table_id=tid,columns=c(value=0),pattern_id="ymd-dash"),

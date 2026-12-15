@@ -1,4 +1,5 @@
 test_that("check selection including units belongs to Configuration", {
+  local_workspace_tasks()
   doc <- xml2::read_html(as.character(workspace_ui()))
   config <- xml2::xml_find_first(doc,"//*[@data-value='config' and contains(@class,'tab-pane')]")
   review <- xml2::xml_find_first(doc,"//*[@data-value='clarifications' and contains(@class,'tab-pane')]")
@@ -9,6 +10,7 @@ test_that("check selection including units belongs to Configuration", {
 })
 
 test_that("Configuration renders at most ten preview records", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture(paste(c("id,value",paste0(sprintf("%03d",1:15),",x")),collapse="\n")))
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id)
@@ -22,6 +24,7 @@ test_that("Configuration renders at most ten preview records", {
 })
 
 test_that("Next starts selected information work and shared unit preparation", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("date,value,unit\n2020-03-15,2,mm\n"))
   launches<-list();control<-new.env();control$alive<-TRUE
   worker<-function(repo,context){
@@ -58,6 +61,7 @@ test_that("Next starts selected information work and shared unit preparation", {
 })
 
 test_that("switching files cancels preparation and requires Next again", {
+  local_workspace_tasks()
   repo<-new_test_repo();a<-full_fixture(repo,write_fixture());b<-full_fixture(repo,write_fixture())
   worker<-new.env();worker$killed<-FALSE;launches<-0L
   testthat::with_mocked_bindings({
@@ -79,6 +83,7 @@ test_that("switching files cancels preparation and requires Next again", {
 })
 
 test_that("a new reading revision preserves choices but waits for Next", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture());launches<-0L
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{

@@ -2,6 +2,7 @@ partial_rows <- function(result) result$mappings[[1]]$rows
 partial_labels <- function(result) vapply(partial_rows(result), function(x) x$status, character(1))
 partial_ids <- function(row) vapply(row$candidates, function(x) x$pattern_id, character(1))
 test_that("separate month/year dates retain month precision and selected-component missingness", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("year,month\n2020,03\n2020,\n,03\n,\n2020,99\nNA,03\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   cfg<-save_date_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,
@@ -26,6 +27,7 @@ test_that("separate month/year dates retain month precision and selected-compone
 })
 
 test_that("year-only component dates never invent a month or day", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("year\n2020\n0020\nNA\n20\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   cfg<-save_date_declarations(repo,request,list(list(table_id=request$preparation$tables[[1]]$table_id,
@@ -40,6 +42,7 @@ test_that("year-only component dates never invent a month or day", {
 })
 
 test_that("partial component contracts reject incompatible patterns and retain legacy catalogues", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-full_fixture(repo,write_fixture("year,id\n2020,a\n,b\n  ,c\n"))
   request<-prepare_date_information(repo,f$v$version_id,f$cfg$config_id)
   table<-request$preparation$tables[[1]]$schema
@@ -61,6 +64,7 @@ test_that("partial component contracts reject incompatible patterns and retain l
 })
 
 test_that("Shiny offers partial component structures and Run persists the selected precision", {
+  local_workspace_tasks()
   for(structure in c("split-month-year","split-year")) {
     repo<-new_test_repo();f<-full_fixture(repo,write_fixture("year,month\n2020,03\n"))
     immediate<-function(repo,context){r<-prepare_date_information(repo,context$version_id,context$config$config_id,context$workspace_revision)
@@ -79,6 +83,7 @@ test_that("Shiny offers partial component structures and Run persists the select
         expect_false(grepl("Day field",html,fixed=TRUE))
         pattern<-if(structure=="split-year")"split-year" else "split-month-year"
         do.call(session$setInputs,stats::setNames(list(pattern),date_information$format_id(1,"components")))
+        confirm_guided_workspace_review(session,guided_review,current_context()$token)
         session$setInputs(validation_families="dates",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
         id<-date_information$local$operation
         expect_false(is.null(id))

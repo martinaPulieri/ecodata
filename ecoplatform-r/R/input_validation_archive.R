@@ -9,10 +9,12 @@ descriptor_index <- function(nodes) {
   list(position=number,state="declared",reason="")
 }
 
-read_validation_archive <- function(path,version_id,resource_id,limits,cancelled,configuration=NULL) {
+read_validation_archive <- function(path,version_id,resource_id,limits,cancelled,configuration=NULL,
+  table_cache=NULL,cache_context=NULL) {
   entries<-utils::unzip(path,list=TRUE);check_archive_entries(entries)
   metas<-entries$Name[grepl("(^|/)meta\\.xml$",entries$Name,ignore.case=TRUE)]
-  if(!length(metas))return(read_plain_archive(path,version_id,resource_id,limits,cancelled,configuration))
+  if(!length(metas))return(read_plain_archive(path,version_id,resource_id,limits,cancelled,configuration,
+    table_cache=table_cache,cache_context=cache_context))
   if(length(metas)!=1L)stop("ZIP requires one supported meta.xml descriptor")
   if(entries$Length[entries$Name==metas]>1024^2)read_stop("limited","Descriptor exceeds the separate 1 MiB metadata quota")
   bytes<-read_member(path,metas,1024^2)
@@ -66,9 +68,11 @@ read_validation_archive <- function(path,version_id,resource_id,limits,cancelled
       line<-xml2::xml_attr(node,"linesTerminatedBy")
       separator<-if(is.na(line))NULL else switch(line,"\\n"="\n","\\r"="\r","\\r\\n"="\r\n",line)
       if(!is.null(separator)&&!separator%in%c("\n","\r","\r\n"))stop("Unsupported linesTerminatedBy")
-      raw<-read_member(path,declaration$member,limits$max_table_bytes)
-      read_full_table(raw,version_id,resource_id,declaration$member,parser,limits,cancelled,
-        header=ignore=="1",record_separator=separator,declaration=declaration)
+      read_cached_validation_table(table_cache,cache_context,declaration$member,function() {
+        raw<-read_member(path,declaration$member,limits$max_table_bytes)
+        read_full_table(raw,version_id,resource_id,declaration$member,parser,limits,cancelled,
+          header=ignore=="1",record_separator=separator,declaration=declaration)
+      },cancelled)
     },error=function(e)failed(conditionMessage(e),if(inherits(e,"ecodata_read_limited"))"limited" else if(inherits(e,"ecodata_read_cancelled"))"cancelled" else "unreadable"))
   })
   list(tables=tables,reason="Descriptor parsed; each member assessed independently")

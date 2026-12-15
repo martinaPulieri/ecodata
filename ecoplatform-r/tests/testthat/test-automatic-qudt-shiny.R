@@ -1,4 +1,5 @@
 test_that("measurement review saves source associations without QUDT computation or controls", {
+  local_workspace_tasks()
   x<-unit_fixture();ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="source-only",workspace_revision=0L))
   testthat::with_mocked_bindings({
     shiny::testServer(unit_information_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -14,6 +15,7 @@ test_that("measurement review saves source associations without QUDT computation
 })
 
 test_that("automatic unit results are in the navigator with saved exception details", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n<0.5,local_scale_A_984\n2,mm\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="column",position=1),confirmation=unit_confirm())
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -32,6 +34,7 @@ test_that("automatic unit results are in the navigator with saved exception deta
 })
 
 test_that("saved units alone enable source preparation for Run checks", {
+  local_workspace_tasks()
   x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
   shiny::testServer(workspace_server,args=list(repo=x$repo),{
@@ -39,11 +42,12 @@ test_that("saved units alone enable source preparation for Run checks", {
     date_information$local$request<-prepare_date_information(x$repo,x$f$v$version_id,cfg$config_id,0L,families="units")
     date_information$local$status<-"ready";session$flushReact()
     expect_equal(unlist(state$validation_information_request()$information_families),"units")
-    expect_match(output$date_information_panel$html,"automatically",ignore.case=TRUE)
+    expect_false(guided_review$ready())
   })
 })
 
 test_that("Run checks executes a units-only request from the guided form", {
+  local_workspace_tasks()
   x<-unit_fixture("value,unit\n1,local_scale_A_984\n")
   m<-new_unit_source_mapping(x$table,0,list(kind="column",position=1),confirmation=unit_confirm())
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
@@ -63,6 +67,7 @@ test_that("Run checks executes a units-only request from the guided form", {
 })
 
 test_that("units-only source preparation starts on Next after preview", {
+  local_workspace_tasks()
   x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
   shiny::testServer(workspace_server,args=list(repo=x$repo),{
@@ -83,6 +88,7 @@ test_that("units-only source preparation starts on Next after preview", {
 })
 
 test_that("unchanged custom annotations survive source-only resaving and shared field projection", {
+  local_workspace_tasks()
   for(selected in list("0",c("0","1"))){
     x<-unit_fixture("a,b\n1,2\n")
     m<-new_unit_source_mapping(x$table,c(0,1),list(kind="manual",expression="local_scale_A_984",reference="Protocol"),confirmation=unit_confirm())
@@ -101,6 +107,7 @@ test_that("unchanged custom annotations survive source-only resaving and shared 
 })
 
 test_that("Next starts selected checks after unit save", {
+  local_workspace_tasks()
   x<-unit_fixture();m<-new_unit_source_mapping(x$table,1,list(kind="header",expression="mm"),confirmation=unit_confirm())
   cfg<-save_unit_information(x$repo,x$f$v$version_id,list(m),1,"tester")
   shiny::testServer(workspace_server,args=list(repo=x$repo),{
@@ -113,6 +120,7 @@ test_that("Next starts selected checks after unit save", {
 })
 
 test_that("QUDT candidate definitions are linked without turning source text into links", {
+  local_workspace_tasks()
   rows<-data.frame(Rule="UOM-01",Original="millimetr",`Possible QUDT entries`="http://qudt.org/vocab/unit/MilliM; javascript:alert(1)",check.names=FALSE)
   html<-as.character(results_record_cards(rows))
   expect_match(html,'href="https://qudt.org/vocab/unit/MilliM"',fixed=TRUE)

@@ -1,5 +1,6 @@
 # Step 5 replaces Step 4's transient delivery contract with atomic saved output.
 test_that("ordinary Shiny Run saves calendar results and exposes separate SQL filters", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo)
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -28,6 +29,7 @@ test_that("ordinary Shiny Run saves calendar results and exposes separate SQL fi
 })
 
 test_that("a fresh Shiny session reads saved calendar results without executing checks", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo);saved_id<-calendar_run(repo,f)
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -42,6 +44,7 @@ test_that("a fresh Shiny session reads saved calendar results without executing 
 })
 
 test_that("legacy Shiny results explicitly remain format-only", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo)
   testthat::with_mocked_bindings({saved_id<-calendar_run(repo,f,"legacy-ui")},freeze_calendar_rules=function()NULL,.package="ecodata")
   shiny::testServer(workspace_server,args=list(repo=repo),{
@@ -54,6 +57,7 @@ test_that("legacy Shiny results explicitly remain format-only", {
 })
 
 test_that("guided Run uses the same managed calendar persistence", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo)
   immediate<-function(repo,ctx){r<-prepare_date_information(repo,ctx$version_id,ctx$config$config_id,ctx$workspace_revision)
     list(is_alive=function()FALSE,get_result=function()r,kill=function()NULL)}
@@ -64,6 +68,8 @@ test_that("guided Run uses the same managed calendar persistence", {
       session$setInputs(validation_families="dates");session$setInputs(date_next=list(token=current_context()$token));date_information$poll();session$flushReact()
       session$setInputs(info_structure_1="single",info_fields_1="0")
       do.call(session$setInputs,stats::setNames(list("dmy-slash"),date_information$format_id(1,0)))
+      item<-guided_review$selected()
+      session$setInputs(review_confirm=list(token=current_context()$token,id=item$id,signature=item$signature))
       session$setInputs(validation_families="dates",date_run=list(token=current_context()$token,request_id=date_information$local$request_id))
       id<-date_information$local$operation;validation$refresh()
       session$setInputs(validation_result=id,view="results")
@@ -76,6 +82,7 @@ test_that("guided Run uses the same managed calendar persistence", {
 })
 
 test_that("saved pagination keeps source rows and control values across refreshes", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-calendar_fixture(repo,paste0("date\n",paste(rep("30/02/2020",76),collapse="\n"),"\n"))
   saved_id<-calendar_run(repo,f)
   shiny::testServer(workspace_server,args=list(repo=repo),{

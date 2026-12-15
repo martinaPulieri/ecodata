@@ -2,6 +2,7 @@ mixed_unit_text <- paste0("eventID,eventDurationValue,eventDurationUnit,organism
   "A,24,day,1,individual,0.83,0.005,0.004\nB,NA,NA,2,individual,1.66,NA,NA\n")
 
 test_that("mixed measurement proposals pair only related unit columns", {
+  local_workspace_tasks()
   x<-unit_fixture(mixed_unit_text);p<-unit_overview_plan(x$table,x$f$cfg)
   expect_equal(p$positions,c(1,3,5,6,7))
   expect_equal(p$unit_columns,c(2,4))
@@ -16,6 +17,7 @@ test_that("mixed measurement proposals pair only related unit columns", {
 })
 
 test_that("named units cannot spread to unrelated numeric measurements", {
+  local_workspace_tasks()
   x<-unit_fixture("organismQuantity,organismQuantityType,biomass\n1,individual,2\n")
   p<-unit_overview_plan(x$table,x$f$cfg)
   expect_equal(p$positions,c(0,2))
@@ -24,6 +26,7 @@ test_that("named units cannot spread to unrelated numeric measurements", {
 })
 
 test_that("numeric proposals tolerate missing markers without rewriting them", {
+  local_workspace_tasks()
   x<-unit_fixture("stationID,biomass,biomassFlux,empty,category\n1,NA,N/A,NA,A\n2,2.4,0.4,NA,B\n")
   p<-unit_overview_plan(x$table,x$f$cfg)
   expect_equal(p$positions,c(1,2))
@@ -31,6 +34,7 @@ test_that("numeric proposals tolerate missing markers without rewriting them", {
 })
 
 test_that("duplicate name matches and header-column conflicts require a choice", {
+  local_workspace_tasks()
   x<-unit_fixture("temperatureValue,temperatureUnit,temperatureUnit\n1,C,K\n")
   p<-unit_overview_plan(x$table,x$f$cfg)
   expect_equal(p$positions,0)
@@ -42,6 +46,7 @@ test_that("duplicate name matches and header-column conflicts require a choice",
 })
 
 test_that("mixed overview renders separate source editors and keeps edits independent", {
+  local_workspace_tasks()
   x<-unit_fixture(mixed_unit_text)
   ctx<-shiny::reactiveVal(list(version_id=x$f$v$version_id,resource_id=x$table$resource_id,config=x$f$cfg,token="mixed-overview",workspace_revision=0L))
   shiny::testServer(unit_overview_server,args=list(repo=x$repo,current_context=shiny::reactive(ctx())),{
@@ -66,6 +71,7 @@ test_that("mixed overview renders separate source editors and keeps edits indepe
 })
 
 test_that("Run checks saves mixed associations and leaves unknown units unassessed", {
+  local_workspace_tasks()
   x<-unit_fixture(mixed_unit_text)
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=x$repo),{
