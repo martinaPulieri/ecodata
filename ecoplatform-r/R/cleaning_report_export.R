@@ -35,6 +35,23 @@ report_run_converter <- function(command,args,timeout=180000) {
   invisible(result)
 }
 
+# A session-scoped endpoint serves HTML inline, without an attachment header.
+# Resolve the selection when requested, so switching datasets cannot leave a
+# cached report from the previous selection behind the preview link.
+cleaning_report_browser_response <- function(model_fn) {
+  path<-tempfile("ecodata-report-view-",fileext=".html")
+  on.exit(unlink(path),add=TRUE)
+  headers<-list("Content-Type"="text/html; charset=utf-8","Content-Disposition"="inline",
+    "Cache-Control"="no-store","X-Content-Type-Options"="nosniff")
+  tryCatch({
+    write_cleaning_report(model_fn(),path,"html")
+    list(status=200L,headers=headers,body=readBin(path,"raw",n=file.info(path)$size))
+  },error=function(e){
+    headers[["Content-Type"]]<-"text/plain; charset=utf-8"
+    list(status=500L,headers=headers,body=charToRaw(enc2utf8(paste("Unable to show report:",conditionMessage(e)))))
+  })
+}
+
 # Word does not consistently inherit cantSplit from table styles. Apply it to
 # native rows so a finding's columns stay together when the table spans pages.
 report_word_rows <- function(path,work) {

@@ -1,5 +1,5 @@
 # Every interpolated field is text, never executable Quarto/HTML/Markdown. JSON
-# appendices preserve values losslessly while making hidden characters visible.
+# encoding preserves values losslessly while making hidden characters visible.
 report_safe_json <- function(value, pretty=TRUE) {
   text<-as.character(jsonlite::toJSON(value,auto_unbox=TRUE,null="null",na="null",pretty=pretty,digits=NA))
   chars<-strsplit(enc2utf8(text),"",fixed=TRUE)[[1]]
@@ -58,15 +58,12 @@ report_provenance <- function(model) {
     baseline=run_identity(model$baseline),current=run_identity(model$current))
 }
 
-#' Compose findings, associations, cleaning and full evidence appendices
+#' Compose the main findings, associations, cleaning and provenance report
 #' @param model Snapshot returned by build_cleaning_report().
 #' @return Data-only markdown, shared by HTML, Word and PDF. No code is evaluated.
 cleaning_report_document <- function(model) {
   out<-list();add<-function(...)out[[length(out)+1L]]<<-paste(...,collapse="\n")
   table<-function(headers,rows)add(report_markdown_table(headers,rows))
-  # Plain fenced text avoids an unbreakable syntax-highlight span around a large
-  # JSON record, which Chromium otherwise moves across blank printed pages.
-  json<-function(value)add(paste0("~~~~\n",report_safe_json(value,pretty=FALSE),"\n~~~~"))
   current<-model$current;baseline<-model$baseline
   add("# Validation & cleaning report")
   add(paste0("**",report_text(model$title),"**"))
@@ -95,7 +92,7 @@ cleaning_report_document <- function(model) {
   add("Associations use the selected saved configuration and integrity-checked source files. Each expression retains its own row scope; blanks are never filled down. Association state is separate from QUDT recognition and scientific suitability. No units are converted or harmonised.")
   table(c("Source / measurement field","Original unit (JSON)","Association source","Applicable data rows","Association state"),
     lapply(model$unit_associations,function(u)c(paste(u$table,u$field,sep=" / "),report_safe_json(u$expression,FALSE),u$source,
-      if(is.null(u$rows))"Unavailable; see saved scope in Appendix E" else paste0(report_rows(u$rows)," (",length(u$rows)," rows)"),u$state)))
+      if(is.null(u$rows))"Unavailable; review the saved association in application history" else paste0(report_rows(u$rows)," (",length(u$rows)," rows)"),u$state)))
   if(!length(model$unit_associations))add("No measurement-to-unit associations are saved in the selected configuration.")
   add("## 3. Cleaning performed")
   table(c("Round / action","Source to output","Changed cells","Operator / applied UTC"),lapply(model$rounds,function(r)c(
@@ -103,7 +100,7 @@ cleaning_report_document <- function(model) {
     paste(r$source_version_number,"to",r$version_number),r$change_count,paste(r$actor_id,r$applied_at,sep=" / "))))
   add("Only saved, applied corrections are listed. Previews and unselected proposals are not treated as actions. Original files and historical assessments are preserved. Each derived round retains its own audit and rule version.")
   add("### Applied changes")
-  add("Every applied correction is shown below. Appendix A retains the full audit, including locators, operator, application time and rule version. Source rows refer to each round's input version.")
+  add("Every applied correction is shown below. Source rows refer to each round's input version. The complete audit remains available in application history.")
   table(c("Round / cleaning type","Source / affected row / field","Original value (JSON)","Saved replacement (JSON)"),lapply(model$changes,function(x)c(
     paste(x$round,report_cleaning_label(x$kind),sep=" / "),
     paste(x$table,paste("row",x$row_number),paste0(x$original_header," [column ",x$column_position+1L,"]"),sep=" / "),
@@ -127,18 +124,18 @@ cleaning_report_document <- function(model) {
     table(c("Check / mapping","Source table","State","Population / evaluated / unassessed","Explanation"),lapply(seq_len(nrow(c)),function(i)c(
       paste(validation_family_label(c$family[i]),report_or(c$mapping_id[i],c$mapping_index[i]),sep=" / "),c$table[i],c$status[i],
       paste(ifelse(is.na(c$population[i]),"Unknown",c$population[i]),c$evaluated[i],ifelse(is.na(c$unassessed[i]),"Unknown",c$unassessed[i]),sep=" / "),c$reason[i])))
-    add("Population units depend on the mapping: rows, mapped values, relationships or comparison candidates. Populations across checks overlap and must not be added. Evaluated does not mean valid. Unknown populations remain unknown; saved quotas and technical limitations are retained in the evidence appendix.")
+    add("Population units depend on the mapping: rows, mapped values, relationships or comparison candidates. Populations across checks overlap and must not be added. Evaluated does not mean valid. Unknown populations remain unknown; saved quotas and technical limitations remain available in application history.")
     families<-unique(c$family)
     all<-c("structure","dates","calendar","linkage","geography","units","categories","taxonomy","duplicates","scientific_duplicates")
     absent<-setdiff(all,families)
-    if(length(absent))add(paste0("No saved mapping-level assessment for: ",paste(vapply(absent,validation_family_label,character(1)),collapse=", "),". No pass is implied; request/progress context is preserved in Appendix D."))
+    if(length(absent))add(paste0("No saved mapping-level assessment for: ",paste(vapply(absent,validation_family_label,character(1)),collapse=", "),". No pass is implied; request/progress context remains available in application history."))
   }
   coverage_table(current,"Selected version")
   if(length(model$rounds))coverage_table(baseline,"Baseline")
   add("## 4. Remaining issues and follow-up")
   if(!isTRUE(current$assessed))add("Complete validation for the exact saved cleaned version/configuration before assessing remaining issues. The saved version and cleaning audit remain available if validation is queued, interrupted, cancelled or failed.") else {
     if(!length(current$issues))add("No saved issues were returned for this assessment. Consult coverage: zero issues do not establish that all data were checked.")
-    add("The Errors and other findings table identifies all current issues and affected rows. Appendix B retains their complete saved records.")
+    add("The Errors and other findings table identifies all current issues and affected rows. Complete saved records remain available in application history.")
     add("Review source values for errors; resolve uncertain date order using documented context; inspect duplicate candidates before acting; and supply missing prerequisites before a new validation. These are review suggestions, not automatically applied corrections.")
   }
   add("## 5. Methods and provenance")
@@ -146,33 +143,6 @@ cleaning_report_document <- function(model) {
     c("Configuration revision",model$config$revision),c("Configuration hash",model$config$context_hash),
     c("Baseline run",report_or(baseline$operation_id,"No saved assessment")),c("Current run",report_or(current$operation_id,"No saved assessment")),
     c("Report template",model$template_version),c("Evidence cutoff UTC",model$generated_at)))
-  add("Source/output hashes, configuration and catalogue identities/hashes, rule versions, reference context and each round's application evidence are retained below. Exact configuration snapshots remain bound to the named saved runs in application history. Unit-source expressions are read using the selected saved configuration and integrity checks; unavailable or limited source evidence is marked explicitly. No new scientific checks, reference requests or transformations are performed to produce this report. Review decisions are not inferred from cleaning actions.")
-  add("## Appendix A. Complete applied-change audit")
-  if(!length(model$changes))add("No applied changes recorded.")
-  for(r in model$rounds) {
-    add(paste0("### Cleaning round ",r$round));json(r)
-  }
-  add("## Appendix B. Complete saved issues for the selected assessment")
-  if(!isTRUE(current$assessed))add("Not assessed. No final scientific result is represented as current.") else {
-    if(!length(current$issues))add("No saved issues.")
-    for(i in seq_along(current$issues)){add(paste0("### Issue ",i));json(current$issues[[i]])}
-  }
-  add("## Appendix C. Saved mapping-level coverage")
-  # A mapping's context repeats frozen rule catalogues and can dwarf the actual
-  # assessment. Report every mapping/summary, with catalogue identities/hashes in
-  # Appendix D, rather than duplicating executable policy dictionaries here.
-  coverage_evidence<-function(a)if(!isTRUE(a$assessed))NULL else
-    lapply(a$summary$mappings,function(m)m[setdiff(names(m),"context")])
-  for(label in c("baseline","current")) {
-    add(paste0("### ",if(label=="baseline")"Baseline" else "Selected version"))
-    evidence<-coverage_evidence(model[[label]])
-    if(!length(evidence))add("No saved mapping-level coverage.")
-    for(mapping in evidence)json(mapping)
-  }
-  add("## Appendix D. Reproducibility manifest")
-  json(report_provenance(model))
-  add("## Appendix E. Complete unit-association evidence")
-  if(!length(model$unit_associations))add("No saved associations.")
-  for(u in model$unit_associations)json(u)
+  add("The identities above link to the saved evidence in application history, including source/output hashes, rule and catalogue versions, reference context, configuration snapshots and each cleaning round's full audit. Unit-source expressions are read using the selected saved configuration and integrity checks; unavailable or limited source evidence is marked explicitly. No new scientific checks, reference requests or transformations are performed to produce this report. Review decisions are not inferred from cleaning actions.")
   paste(unlist(out,use.names=FALSE),collapse="\n\n")
 }

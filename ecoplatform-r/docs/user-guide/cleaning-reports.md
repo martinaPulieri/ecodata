@@ -4,6 +4,9 @@ Open **Clean**, select the saved dataset version, then choose **Download report*
 The single dropdown offers **PDF document (.pdf)**, **HTML report (.html)** and
 **Word document (.docx)**. Formats contain the same saved evidence; Word is editable
 and HTML is self-contained. Existing cleaned-dataset/change-log downloads remain.
+Choose **View report in browser** to open the same report in a new browser tab
+without downloading a file. The report uses the selected saved context at the
+time it is opened. Preview responses are session-scoped and are not cached.
 
 The report uses the selected configuration and matching selected Results run.
 Where no matching run is selected, it uses the newest request for that exact
@@ -15,11 +18,11 @@ logical data rows, original evidence, explanations and the current saved state;
 measurement-to-unit associations with original expressions, sources and row scopes;
 cleaning types and every before/after cell change; and affected rows by source table.
 Assessment before/after, coverage, follow-up and provenance remain available.
-Appendices include every applied-change audit along the selected version's ancestry,
-all current saved issues, mapping-level coverage and a reproducibility manifest.
-Sibling cleaning branches are excluded. Readable tables include all saved findings
-and changes; appendices preserve complete saved evidence, including values not on the visible
-Results page. The saved validation output budget still bounds retained evidence;
+The downloads contain the main report only, with no appendices or raw evidence
+blocks. Sibling cleaning branches are excluded. Readable tables include all saved
+findings and changes, including values not on the visible Results page. Full
+technical evidence remains in application history. The saved validation output
+budget still bounds retained evidence;
 coverage disclosures are not removed by exporting a report.
 
 Issue counts follow the combined Results view (findings plus adverse date/calendar
@@ -37,8 +40,8 @@ Unit associations are resolved read-only from integrity-checked files using the
 exact saved configuration, with the same reading limits as validation. Missing,
 unknown, stale, unavailable and limited sources remain explicit. Different unit
 expressions keep their own row scope; no fill-down, conversion, QUDT recheck or
-scientific-suitability assessment occurs during export. Appendix E retains the
-association declarations and complete row scopes. Baseline findings not returned
+scientific-suitability assessment occurs during export. Full association declarations
+remain in application history. Baseline findings not returned
 by revalidation are labelled as absent from that assessment, never automatically
 declared resolved by cleaning.
 

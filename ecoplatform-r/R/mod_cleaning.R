@@ -59,6 +59,7 @@ cleaning_server <- function(id,repo,current_context,active=function()TRUE,valida
       selection<-report_selection()
       build_cleaning_report(repo,selection$version_id,selection$config_id,selection$validation_id)
     }
+    output$report_browser_link<-shiny::renderUI(cleaning_report_browser_link(session,report_model))
     for(report_format in c("pdf","html","docx"))local({
       format<-report_format
       output[[paste0("report_",format)]]<-shiny::downloadHandler(
