@@ -13,15 +13,6 @@ unit_validation_families <- function(families,config){
 empty_unit_counts <- function()stats::setNames(as.list(rep(0L,8)),
   c("listed","not_found","ambiguous","deprecated","missing","not_assessed","dimensionless","custom"))
 
-unit_validation_summary <- function(mappings){
-  counts<-empty_unit_counts()
-  for(m in mappings)for(key in names(counts)){
-    value<-m$summary$counts[[key]]
-    if(!is.null(value))counts[[key]]<-counts[[key]]+value
-  }
-  counts
-}
-
 unit_validation_finding <- function(table,mapping,classification,expression,rows,reason,candidates=character(),custom=NULL){
   positions<-vapply(mapping$value_columns,`[[`,numeric(1),"position")
   # Targets are actual affected data rows, never fictitious corrections.

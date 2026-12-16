@@ -30,10 +30,6 @@ cleaning_approved_record_pattern<-function(record) {
   NULL
 }
 
-cleaning_date_row_approved<-function(row,values,index) {
-  !is.null(cleaning_date_row_pattern(row,values,index))
-}
-
 cleaning_date_row_pattern<-function(row,values,index) {
   key<-as.character(row)
   if(!exists(key,envir=index,inherits=FALSE))return(NULL)

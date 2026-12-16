@@ -14,14 +14,6 @@ category_inventory_record <- function(r,table_label) {
     Explanation=if(is.null(r$reason))category_reason(r,FALSE) else r$reason,check.names=FALSE)
 }
 
-category_inventory_frame <- function(records,table_label) {
-  if(!length(records))return(data.frame())
-  do.call(rbind,lapply(records,function(r){
-    if(is.null(r$column))r$column<-list(original_header="Selected column")
-    category_inventory_record(r,table_label)
-  }))
-}
-
 category_comparison_ui <- function(record) {
   values<-record$comparison_values
   if(!length(values))return(NULL)

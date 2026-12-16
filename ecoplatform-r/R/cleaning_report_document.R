@@ -38,26 +38,6 @@ report_issue_counts <- function(a,severities) {
   sum(a$counts$count[a$counts$severity%in%severities])
 }
 
-report_provenance <- function(model) {
-  slim<-function(input)list(version_id=input$version$version_id,parent_version_id=input$version$parent_version_id,
-    resources=input$resources[,c("ordinal","resource_id","original_name","sha256","size_bytes"),drop=FALSE])
-  run_identity<-function(a) {
-    if(is.null(a$run))return(NULL)
-    r<-a$run;f<-r$frozen
-    rules<-f[grepl("rules$|catalogue$",names(f))]
-    rules<-lapply(rules,function(x)list(version=report_or(x$version,report_or(x$catalogue_version,x$catalogue_id)),
-      sha256=hash_text(json_text(x))))
-    list(operation_id=r$operation_id,status=r$status,request=r$request,
-      frozen_hash=r$frozen_hash,config_id=f$config_id,config_hash=f$config_hash,code_hash=f$code_hash,
-      rule_catalogues=rules,geographic_reference=f$geographic_reference,
-      family_states=a$family_states,final_event=utils::tail(r$events,1))
-  }
-  list(template_version=model$template_version,generated_at=model$generated_at,
-    selected_version_id=model$version_id,selected_configuration=model$config[c("config_id","revision","context_hash","created_at","actor_id")],
-    ancestry=lapply(model$ancestry,slim),
-    baseline=run_identity(model$baseline),current=run_identity(model$current))
-}
-
 #' Compose the main findings, associations, cleaning and provenance report
 #' @param model Snapshot returned by build_cleaning_report().
 #' @return Data-only markdown, shared by HTML, Word and PDF. No code is evaluated.

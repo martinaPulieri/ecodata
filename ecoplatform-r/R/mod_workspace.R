@@ -414,5 +414,3 @@ workspace_server <- function(id, repo) {
     list(context = current_context, inspection = shiny::reactive(state$inspection),validation=validation,cleaning=cleaning,handoff=handoff)
   })
 }
-
-workspace_empty <- function(title, detail) shiny::div(class = "empty-state", shiny::icon("seedling"), shiny::h3(title), shiny::p(detail))
