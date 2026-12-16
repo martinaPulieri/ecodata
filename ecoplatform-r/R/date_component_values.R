@@ -15,7 +15,7 @@ date_component_sample <- function(columns) {
   population<-if(length(columns))length(columns[[1]]) else 0L
   if(any(lengths(columns)!=population))stop("Component columns must have aligned lengths")
   nonblank<-rep(FALSE,population)
-  for(values in columns)nonblank<-nonblank|!vapply(values,blank_contract_value,logical(1))
+  for(values in columns)nonblank<-nonblank|!blank_contract_value(values)
   date_component_row_sample(nonblank)
 }
 
@@ -25,7 +25,7 @@ assess_date_component_values <- function(values,sample=NULL) {
   rows<-unlist(sample$row_numbers,use.names=FALSE);if(!length(rows))rows<-integer()
   if(!identical(sample$contract_version,"date-component-sample-1.0")||!is.numeric(rows)||anyNA(rows)||
      length(rows)>50L||any(rows!=floor(rows))||any(rows<1L|rows>length(values))||anyDuplicated(rows))stop("Invalid component sample row numbers")
-  sampled<-values[rows];blanks<-vapply(sampled,blank_contract_value,logical(1));nonblank<-sum(!blanks)
+  sampled<-values[rows];blanks<-blank_contract_value(sampled);nonblank<-sum(!blanks)
   patterns<-date_patterns("date-patterns-1.3")$patterns
   widths<-patterns[["split-numeric"]]$widths
   ids<-c("day","month","year");upper<-c(day=31L,month=12L,year=9999L)

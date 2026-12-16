@@ -157,6 +157,9 @@ validation_progress <- function(repo,operation_id,token,family,status,message) w
 })
 
 invalidate_validation_family <- function(result,family,bad) {
+  # These families were already finalized and sealed by their evaluator. With
+  # no changed source, a second aggregate hash/copy would produce the same data.
+  if(!length(bad)&&family%in%c("dates","calendar")&&!is.null(result$result_hash))return(result)
   if(family=="units")return(invalidate_unit_sources(result,bad))
   if(family=="categories")return(invalidate_category_sources(result,bad))
   if(family=="taxonomy")return(invalidate_taxonomy_sources(result,bad))
@@ -312,7 +315,7 @@ start_validation_worker <- function(repo,operation_id) {
   token<-new_id(repo,"worker")
   package_path<-getNamespaceInfo(asNamespace("ecodata"),"path")
   process<-tryCatch(callr::r_bg(function(path,root,id,token){
-    if(file.exists(file.path(path,"R","service_validation.R")))pkgload::load_all(path,quiet=TRUE) else library(ecodata)
+    if(file.exists(file.path(path,"R","service_validation.R")))pkgload::load_all(path,quiet=TRUE,export_all=FALSE,helpers=FALSE) else library(ecodata)
     ecodata::execute_validation_run(root,id,token)
   },args=list(package_path,repo$root,operation_id,token),libpath=.libPaths(),
     stdout=file.path(repo$root,"logs",paste0(operation_id,".out")),stderr=file.path(repo$root,"logs",paste0(operation_id,".err")),

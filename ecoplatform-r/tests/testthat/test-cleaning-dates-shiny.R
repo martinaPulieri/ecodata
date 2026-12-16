@@ -42,6 +42,7 @@ test_that("switching cleaning type invalidates the old action and preserves the 
 })
 
 test_that("Results Clean accepts date-only runs and application stays on Cleaning", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-date_cleaning_fixture(repo)
   testthat::with_mocked_bindings({
     shiny::testServer(workspace_server,args=list(repo=repo),{

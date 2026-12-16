@@ -2,7 +2,7 @@
 date_component_group_evidence <- function(table,positions,infos,sample,profiles) {
   roles<-names(positions);rows<-unlist(sample$row_numbers,use.names=FALSE)
   values<-lapply(positions,function(p)unname(table$data[[p+1L]][rows]))
-  blank<-matrix(unlist(lapply(values,function(v)vapply(v,blank_contract_value,logical(1)))),nrow=length(rows),ncol=length(roles))
+  blank<-matrix(unlist(lapply(values,blank_contract_value)),nrow=length(rows),ncol=length(roles))
   structure<-if(length(roles)==3L)"split" else "split-month-year"
   pattern_id<-if(structure=="split")"split-numeric" else "split-month-year"
   pattern<-date_patterns("date-patterns-1.3")$patterns[[pattern_id]]
@@ -52,7 +52,7 @@ build_date_component_groups <- function(table,fields=NULL,max_groups=100L,max_co
     identical(fields[[i]]$header,table$schema$headers[[i]]),logical(1))))stop("Field clues do not match table positions/headers")
   cache<-new.env(parent=emptyenv())
   mask<-function(i){key<-paste0("mask",i)
-    if(!exists(key,cache,inherits=FALSE))cache[[key]]<-!vapply(table$data[[i]],blank_contract_value,logical(1))
+    if(!exists(key,cache,inherits=FALSE))cache[[key]]<-!blank_contract_value(table$data[[i]])
     cache[[key]]}
   profile<-function(i,sample){key<-paste0("profile",i,":",hash_text(json_text(sample$row_numbers)))
     if(!exists(key,cache,inherits=FALSE))cache[[key]]<-assess_date_component_values(table$data[[i]],sample)

@@ -95,7 +95,7 @@ save_date_declarations <- function(repo,request,declarations,actor_id,replace_ta
 start_date_information_worker <- function(repo,context) {
   path<-getNamespaceInfo(asNamespace("ecodata"),"path")
   callr::r_bg(function(path,root,version,config,revision,families,preparation) {
-    if(file.exists(file.path(path,"R","service_date_information.R")))pkgload::load_all(path,quiet=TRUE) else library(ecodata)
+    if(file.exists(file.path(path,"R","service_date_information.R")))pkgload::load_all(path,quiet=TRUE,export_all=FALSE,helpers=FALSE) else library(ecodata)
     r<-ecodata::open_repository(root);on.exit(ecodata::close_repository(r))
     get("prepare_date_information",asNamespace("ecodata"))(r,version,config,revision,families,preparation)
   },args=list(path,repo$root,context$version_id,context$config$config_id,context$workspace_revision,

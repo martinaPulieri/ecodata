@@ -12,8 +12,8 @@ finish_calendar_evaluation<-function(output) {
   states<-vapply(output$mappings,function(m)m$status,character(1))
   output$status<-if(any(states=="cancelled"))"cancelled" else
     if(length(states)&&all(states=="completed"))"completed" else "completed_with_limitations"
-  output$result_hash<-NULL;output$result_hash<-hash_text(json_text(output))
-  contract_copy(output)
+  output$result_hash<-NULL
+  seal_contract(output,"result_hash")
 }
 
 saved_calendar_evaluation<-function(dates,rules,cancelled=function()FALSE,progress=function(message)NULL) {

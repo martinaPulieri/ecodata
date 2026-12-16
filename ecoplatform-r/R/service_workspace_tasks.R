@@ -14,6 +14,12 @@ run_workspace_task <- function(repo,kind,request) {
   if(kind=="register")return(register_uploaded_inputs(repo,request$upload,request$title,request$actor))
   ctx<-request$context
   workspace_task_context(repo,ctx,kind%in%c("detect","prepare_units","save_units","save_preview","submit"))
+  if(kind=="cleaning_counts"){
+    run<-get_validation_run(repo,request$operation_id)
+    if(!identical(run$frozen$version_id,ctx$version_id)||!identical(run$frozen$config_id,ctx$config$config_id)||
+       !run$status%in%c("completed","completed_with_limitations"))stop("Cleaning Results context changed")
+    return(cleaning_result_counts(repo,request$operation_id))
+  }
   if(kind=="inspect")return(run_workspace_inspection(repo,ctx$version_id,ctx$config$config_id,request$actor,ctx$workspace_revision))
   if(kind=="save_preview") {
     saved<-do.call(save_configuration,c(list(repo=repo),request$configuration))
@@ -148,7 +154,7 @@ start_workspace_task <- function(repo,kind,request) {
   }
   on.exit(if(!launched)unlink(uploads),add=TRUE)
   p<-callr::r_bg(function(path,root,kind,request,receipt,token){
-    if(file.exists(file.path(path,"R","service_workspace_tasks.R")))pkgload::load_all(path,quiet=TRUE) else library(ecodata)
+    if(file.exists(file.path(path,"R","service_workspace_tasks.R")))pkgload::load_all(path,quiet=TRUE,export_all=FALSE,helpers=FALSE) else library(ecodata)
     get("execute_workspace_task",asNamespace("ecodata"))(root,kind,request,receipt,token)
   },args=list(path,repo$root,kind,request,receipt,token),libpath=.libPaths(),
     supervise=TRUE,user_profile=FALSE,system_profile=FALSE,

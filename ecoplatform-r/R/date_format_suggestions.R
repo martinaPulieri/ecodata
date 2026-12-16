@@ -7,7 +7,7 @@ distributed_date_sample_rows <- function(eligible) {
 
 date_value_sample <- function(values) {
   if(!is.character(values)||is.object(values)||anyNA(values))stop("Date suggestions require decoded nonmissing text values")
-  eligible<-which(!vapply(values,blank_contract_value,logical(1)))
+  eligible<-which(!blank_contract_value(values))
   n<-length(eligible);rows<-distributed_date_sample_rows(eligible)
   list(contract_version="date-value-sample-1.0",method="evenly_spaced_nonblank-1.0",
     scope="sample_only",limit=50L,eligible_count=n,sampled_count=length(rows),

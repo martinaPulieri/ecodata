@@ -1,6 +1,12 @@
 # SQL-backed result browsing never rereads current input files or parser settings.
 workspace_validation_results<-function(input,output,session,repo,current_context,local,calendar=NULL) {
   cleaning_request<-shiny::reactiveVal(NULL)
+  cleaning_counts<-shiny::reactiveVal(NULL)
+  counts_jobs<-workspace_task_controller(repo,session,function(e){
+    cleaning_counts(list(key=shiny::isolate(paste(local$selected_run$operation_id,current_context()$token)),
+      error=conditionMessage(e),flagged=0L,date_count=0L,control_count=0L))
+  })
+  shiny::observe({if(counts_jobs$busy()){shiny::invalidateLater(300,session);shiny::isolate(counts_jobs$poll())}})
   selected<-shiny::reactive({
     ctx<-current_context()
     id<-input$validation_result
@@ -16,15 +22,24 @@ workspace_validation_results<-function(input,output,session,repo,current_context
     eligible<-run$status%in%c("completed","completed_with_limitations")&&identical(ctx$workspace_state,"active")&&
       identical(run$frozen$config_id,ctx$config$config_id)&&
       identical(utils::tail(list_configurations(repo,ctx$version_id)$config_id,1),ctx$config$config_id)
-    flagged<-if(eligible)nrow(cleaning_whitespace_findings(repo,run$operation_id)) else 0L
-    dates<-if(eligible)cleaning_date_findings(repo,run$operation_id) else NULL
-    date_count<-if(is.null(dates))0L else sum(!is.na(dates$cleaned_value))
-    control_count<-if(eligible)nrow(cleaning_control_findings(repo,run$operation_id)) else 0L
-    list(eligible=eligible,flagged=flagged+date_count+control_count,date_count=date_count,control_count=control_count,run=run,token=ctx$token)
+    key<-paste(run$operation_id,ctx$token);counts<-cleaning_counts()
+    ready<-!is.null(counts)&&identical(counts$key,key)
+    list(eligible=eligible,pending=eligible&&!ready,key=key,
+      flagged=if(ready)counts$flagged else 0L,date_count=if(ready)counts$date_count else 0L,
+      control_count=if(ready)counts$control_count else 0L,error=if(ready)counts$error else NULL,run=run,token=ctx$token)
+  })
+  shiny::observe({
+    scope<-clean_scope()
+    if(!scope$pending||counts_jobs$busy())return(invisible(NULL))
+    ctx<-current_context();key<-scope$key
+    counts_jobs$start("cleaning_counts",list(context=ctx,operation_id=scope$run$operation_id),
+      current=function()identical(paste(selected()$operation_id,current_context()$token),key),
+      success=function(result)cleaning_counts(c(list(key=key),result)))
   })
   output$results_clean_action<-shiny::renderUI({
     scope<-clean_scope()
     shiny::tagList(shiny::p(class="field-help",if(!scope$eligible)"Cleaning requires completed Results for the current source and latest configuration." else
+      if(scope$pending)"Preparing cleaning options from saved results..." else if(!is.null(scope$error))paste("Cleaning options unavailable:",scope$error) else
       if(!scope$flagged)"No supported saved cleaning findings in this run." else if(scope$control_count)
         paste(scope$control_count,"character issues available for review. Only eligible boundary BEL / DEL corrections can be applied; excluded issues stay unchanged.") else if(scope$date_count)
         paste(scope$date_count,"date-format and timestamp corrections available from saved Results. Ambiguous or invalid dates stay unchanged.") else "Review the extra-whitespace findings before applying corrections."),

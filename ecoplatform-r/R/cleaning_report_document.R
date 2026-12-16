@@ -1,30 +1,33 @@
 # Every interpolated field is text, never executable Quarto/HTML/Markdown. JSON
 # encoding preserves values losslessly while making hidden characters visible.
+report_escape_chars <- function(text,json=FALSE) {
+  codes<-utf8ToInt(enc2utf8(text));chars<-intToUtf8(codes,multiple=TRUE)
+  result<-chars
+  formatting<-grepl("(*UTF)\\p{Cf}",chars,perl=TRUE)
+  if(json){
+    mask<-chars%in%c("<",">","&","`","~")|codes%in%c(8232L,8233L)|formatting
+    short<-mask&codes<=65535L;result[short]<-sprintf("\\u%04x",codes[short])
+    long<-mask&codes>65535L;p<-codes[long]-65536L
+    result[long]<-sprintf("\\u%04x\\u%04x",55296L+p%/%1024L,56320L+p%%1024L)
+  } else {
+    symbols<-chars%in%c("\\","`","*","_","{","}","[","]","!","#","|","~","^","$")
+    result[symbols]<-paste0("\\",chars[symbols])
+    hidden<-codes<32L|(codes>=127L&codes<=159L)|codes%in%c(8232L,8233L)|formatting
+    result[hidden]<-sprintf("\\\\u%04x",codes[hidden])
+    result[chars=="<"]<-"&lt;";result[chars==">"]<-"&gt;";result[chars=="&"]<-"&amp;"
+  }
+  paste0(result,collapse="")
+}
+
 report_safe_json <- function(value, pretty=TRUE) {
   text<-as.character(jsonlite::toJSON(value,auto_unbox=TRUE,null="null",na="null",pretty=pretty,digits=NA))
-  chars<-strsplit(enc2utf8(text),"",fixed=TRUE)[[1]]
-  paste0(vapply(chars,function(ch) {
-    code<-utf8ToInt(ch)
-    if(ch%in%c("<",">","&","`","~")||code%in%c(8232L,8233L)||grepl("(*UTF)\\p{Cf}",ch,perl=TRUE)) {
-      if(code<=65535L)sprintf("\\u%04x",code) else {
-        code<-code-65536L;sprintf("\\u%04x\\u%04x",55296L+code%/%1024L,56320L+code%%1024L)
-      }
-    } else ch
-  },character(1)),collapse="")
+  report_escape_chars(text,TRUE)
 }
 
 report_text <- function(value) {
   if(is.null(value)||!length(value))return("Unknown")
   value<-paste(value,collapse=", ");if(is.na(value))return("Unknown")
-  chars<-strsplit(enc2utf8(value),"",fixed=TRUE)[[1]]
-  paste0(vapply(chars,function(ch) {
-    if(ch=="<")return("&lt;")
-    if(ch==">")return("&gt;")
-    if(ch=="&")return("&amp;")
-    code<-utf8ToInt(ch)
-    if(code<32L||(code>=127L&&code<=159L)||code%in%c(8232L,8233L)||grepl("(*UTF)\\p{Cf}",ch,perl=TRUE))return(sprintf("\\\\u%04x",code))
-    if(ch%in%c("\\","`","*","_","{","}","[","]","!","#","|","~","^","$"))paste0("\\",ch) else ch
-  },character(1)),collapse="")
+  report_escape_chars(value,FALSE)
 }
 
 report_markdown_table <- function(headers,rows) {

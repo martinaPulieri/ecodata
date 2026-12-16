@@ -36,7 +36,7 @@ start_cleaning_worker <- function(repo,preview,actor_id,request_id) {
   path<-getNamespaceInfo(asNamespace("ecodata"),"path")
   progress_file<-tempfile("cleaning-progress-",tmpdir=file.path(repo$root,"tmp"),fileext=".rds")
   process<-callr::r_bg(function(path,root,preview,actor,request,progress_file){
-    if(file.exists(file.path(path,"R","service_cleaning.R")))pkgload::load_all(path,quiet=TRUE) else library(ecodata)
+    if(file.exists(file.path(path,"R","service_cleaning.R")))pkgload::load_all(path,quiet=TRUE,export_all=FALSE,helpers=FALSE) else library(ecodata)
     repo<-ecodata::open_repository(root);on.exit(ecodata::close_repository(repo),add=TRUE)
     ecodata:::apply_whitespace_cleaning(repo,preview,actor,request,progress=function(stage)try(saveRDS(stage,progress_file),silent=TRUE))
   },args=list(path,repo$root,preview,actor_id,request_id,progress_file),libpath=.libPaths(),

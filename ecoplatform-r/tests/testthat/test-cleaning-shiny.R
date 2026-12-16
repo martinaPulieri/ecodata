@@ -87,6 +87,7 @@ test_that("Cleaning lists only flagged cells and does not render a column browse
 })
 
 test_that("Results Clean action carries the selected run and rejects stale clicks", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-cleaning_fixture(repo)
   second<-submit_validation_run(repo,f$v$version_id,f$cfg$config_id,"tester","second-cleaning-source",families="structure")
   execute_validation_run(repo$root,second$operation_id,"test")

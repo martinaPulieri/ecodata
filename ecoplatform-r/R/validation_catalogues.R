@@ -24,7 +24,50 @@ read_validation_catalogue <- function(version, supported) {
   result
 }
 
-contract_copy <- function(x) decode_json(json_text(x))
+# Keep the decoded JSON contract without serializing an entire result tree just
+# to copy it. Numeric and uncommon atomic representations still use jsonlite's
+# exact conversion rules (including its precision and non-finite handling).
+copy_plain_contract <- function(x) {
+  if(is.null(x))return(NULL)
+  if(is.list(x)){
+    keys<-names(x)
+    if(!is.null(keys)){
+      if(anyNA(keys)||any(!nzchar(keys))||anyDuplicated(keys))stop("JSON keys must be unique and nonempty")
+      x<-x[order(keys,method="radix")]
+    }
+    if(!is.null(dim(x)))return(decode_json(json_text(x)))
+    if(!length(x))return(if(is.null(keys))list() else structure(list(),names=character()))
+    return(lapply(x,copy_plain_contract))
+  }
+  if(is.function(x)||is.environment(x)||is.object(x))stop("Metadata must contain plain JSON-compatible values")
+  attrs<-attributes(x)
+  ordinary<-is.null(attrs)||identical(names(attrs),"names")
+  if(ordinary&&is.double(x)&&all(!is.finite(x)|(x==trunc(x)&x>= -.Machine$integer.max&x<=.Machine$integer.max))){
+    # jsonlite decodes these decimal integer tokens as R integers. Keep all
+    # non-integral and out-of-range numbers on its exact conversion path.
+    x[!is.finite(x)]<-NA_real_
+    x<-as.integer(x)
+  }
+  if(ordinary&&typeof(x)%in%c("character","integer","logical")){
+    if(!length(x))return(list())
+    if(length(x)>1L)return(lapply(unname(x),copy_plain_contract))
+    if(is.na(x))return(NULL)
+    if(is.character(x))return(unname(enc2utf8(x)))
+    return(unname(x))
+  }
+  decode_json(json_text(x))
+}
+
+contract_copy <- function(x) copy_plain_contract(x)
+
+# Hash precisely the same canonical bytes as before. Decode those bytes once,
+# then insert the digest in canonical order, rather than re-encoding the tree.
+seal_contract <- function(x,field) {
+  text<-json_text(x)
+  result<-decode_json(text)
+  result[[field]]<-hash_text(text)
+  result[order(names(result),method="radix")]
+}
 catalogue_snapshot <- function(x) list(version = x$catalogue_version, sha256 = hash_text(json_text(x)), snapshot = x)
 contract_equal <- function(x, y) identical(json_text(x), json_text(y))
 

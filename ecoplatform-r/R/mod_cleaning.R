@@ -59,7 +59,22 @@ cleaning_server <- function(id,repo,current_context,active=function()TRUE,valida
       selection<-report_selection()
       build_cleaning_report(repo,selection$version_id,selection$config_id,selection$validation_id)
     }
-    output$report_browser_link<-shiny::renderUI(cleaning_report_browser_link(session,report_model))
+    report_cache<-tempfile("ecodata-session-reports-")
+    report_jobs<-new.env(parent=emptyenv());report_job_number<-0L
+    register_report<-function(process){
+      report_job_number<<-report_job_number+1L;key<-as.character(report_job_number)
+      report_jobs[[key]]<-process
+      function(){if(exists(key,report_jobs,inherits=FALSE))rm(list=key,envir=report_jobs)}
+    }
+    report_file<-function(format)report_artifact_async(repo,report_selection(),format,report_cache,session,register_report)
+    session$onSessionEnded(function(){
+      for(key in ls(report_jobs,all.names=TRUE)){
+        process<-report_jobs[[key]]
+        if(process$is_alive())tryCatch(process$kill_tree(),error=function(e)process$kill())
+      }
+      unlink(report_cache,recursive=TRUE)
+    })
+    output$report_browser_link<-shiny::renderUI(cleaning_report_browser_link(session,report_model,report_file))
     for(report_format in c("pdf","html","docx"))local({
       format<-report_format
       output[[paste0("report_",format)]]<-shiny::downloadHandler(
@@ -69,10 +84,13 @@ cleaning_server <- function(id,repo,current_context,active=function()TRUE,valida
             version_number=cleaning_version_number(repo,selected$version_id)),format)
         },contentType=switch(format,pdf="application/pdf",html="text/html; charset=utf-8",docx="application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         content=function(file) {
-          tryCatch(shiny::withProgress(message="Preparing report",value=0,{
-            model<-report_model();shiny::incProgress(0.3,detail="Rendering saved assessment and cleaning history")
-            write_cleaning_report(model,file,format)
-          }),error=function(e){state$notice<-paste("Report download failed:",conditionMessage(e));stop(e)})
+          progress<-shiny::Progress$new(session);progress$set(message="Preparing report",value=.1)
+          pending<-tryCatch(report_file(format),error=function(e){progress$close();stop(e)})
+          promises::finally(promises::then(pending,function(result){
+            if(!file.copy(result$path,file,overwrite=TRUE))stop("Cannot prepare report download")
+            invisible(NULL)
+          },function(e){state$notice<-paste("Report download failed:",conditionMessage(e));stop(e)}),
+            function()progress$close())
         })
     })
     session$onSessionEnded(function(){if(!is.null(worker)){detach_cleaning_worker(worker);worker<<-NULL}})

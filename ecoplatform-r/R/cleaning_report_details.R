@@ -94,7 +94,7 @@ report_findings <- function(model) {
   current<-model$current;baseline<-model$baseline
   now<-lapply(current$issues,report_finding,assessment=current,manifest=model$selected)
   old_manifest<-if(is.null(baseline$manifest))model$selected else baseline$manifest
-  before<-lapply(baseline$issues,report_finding,assessment=baseline,manifest=old_manifest)
+  before<-if(length(model$rounds))lapply(baseline$issues,report_finding,assessment=baseline,manifest=old_manifest) else list()
   keys<-vapply(now,`[[`,character(1),"key")
   oldkeys<-vapply(before,`[[`,character(1),"key")
   rows<-lapply(now,function(x)c(x$name,x$location,x$value,x$reason,

@@ -17,8 +17,7 @@ result_base_from_validated <- function(context, rule_id, kind) {
 }
 
 seal_result <- function(record) {
-  record$record_hash <- hash_text(json_text(record))
-  contract_copy(record)
+  seal_contract(record,"record_hash")
 }
 
 context_tables <- function(context) {

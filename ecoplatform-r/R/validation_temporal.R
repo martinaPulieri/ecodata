@@ -197,6 +197,5 @@ finish_date_evaluation <- function(output) {
   output$contexts <- Filter(Negate(is.null), lapply(output$mappings, function(m) m$context))
   output$context <- if (length(output$contexts) == 1L) output$contexts[[1]] else NULL
   output$result_hash <- NULL
-  output$result_hash <- hash_text(json_text(output))
-  contract_copy(output)
+  seal_contract(output,"result_hash")
 }

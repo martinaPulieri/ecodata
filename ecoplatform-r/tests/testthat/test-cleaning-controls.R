@@ -103,6 +103,7 @@ test_that("code fields and direction-mark headers remain protected and labelled"
 })
 
 test_that("excluded-only Results remain accessible and cannot be applied", {
+  local_workspace_tasks()
   repo<-new_test_repo();f<-cleaning_fixture(repo,'id,note\n1,North\u200bSea\n')
   shiny::testServer(workspace_server,args=list(repo=repo),{
     session$setInputs(resource=f$v$resource_ids[1],config=f$cfg$config_id,validation_result=f$run,view="cleaning",`cleaning-table`=f$table$table_id)
