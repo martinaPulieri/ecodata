@@ -2,13 +2,72 @@
 
 An R application for inspecting, validating, reviewing and eventually integrating heterogeneous ecological datasets.
 
-The approved technology choices are **Shiny** for the interface, **SQLite** for processing history and review decisions, and **Quarto** for future formatted reports. Development starts with **Data Validation, RF08-RF16**. Harvesting and formatted reporting are deferred.
+The approved technology choices are **Shiny** for the interface, **SQLite** for processing history and review decisions, and **Quarto** for formatted reports. The current development focuses on **Data Validation, RF08-RF16**, with guided validation, cleaning and report export.
 
 Source repository: [martinaPulieri/ecodata](https://github.com/martinaPulieri/ecodata).
 
+## Setup and launch
+
+### Requirements
+
+- **Git** and **R 4.4.0 or later**. The dependency lockfile was created with **R 4.4.3**, which is recommended for reproducing this environment.
+- An internet connection for the first dependency installation.
+- For report export, install the **Quarto CLI**. PDF export also needs **Chrome or Microsoft Edge**; see [report dependencies](ecoplatform-r/docs/user-guide/cleaning-reports.md#local-report-dependencies).
+
+### First start on Windows
+
+Open **PowerShell** and clone the repository into a local folder:
+
+```powershell
+git clone --branch main https://github.com/martinaPulieri/ecodata.git
+cd ecodata/ecoplatform-r
+```
+
+Set the path to your installed R version. Adjust the example if R is installed elsewhere:
+
+```powershell
+$rscript = "C:\Program Files\R\R-4.4.3\bin\Rscript.exe"
+```
+
+Install `renv` into your personal R library and restore the packages recorded in `renv.lock`. The first restore can take several minutes:
+
+```powershell
+& $rscript --vanilla -e "user_lib <- path.expand(Sys.getenv('R_LIBS_USER')); dir.create(user_lib, recursive=TRUE, showWarnings=FALSE); .libPaths(c(user_lib, .libPaths())); install.packages('renv', repos='https://cloud.r-project.org'); renv::restore(project='.', prompt=FALSE)"
+```
+
+Choose a persistent runtime folder outside synchronized folders such as Dropbox or OneDrive, then start the app:
+
+```powershell
+$env:ECODATA_RUNTIME_ROOT = Join-Path $env:LOCALAPPDATA "ecodata-platform"
+& $rscript --vanilla tools/launch-shiny.R
+```
+
+Open **http://127.0.0.1:8791/** in your browser. Keep PowerShell open while using the app; press **Ctrl+C** in that terminal to stop it. Reuse the same runtime folder to retain registered datasets, processing history and review decisions between sessions.
+
+### Start again or update
+
+For subsequent starts, open PowerShell in `ecodata/ecoplatform-r` and run:
+
+```powershell
+$rscript = "C:\Program Files\R\R-4.4.3\bin\Rscript.exe"
+$env:ECODATA_RUNTIME_ROOT = Join-Path $env:LOCALAPPDATA "ecodata-platform"
+& $rscript --vanilla tools/launch-shiny.R
+```
+
+To update, stop the app, run the following from `ecodata/ecoplatform-r`, and then start it again with the commands above:
+
+```powershell
+git pull --ff-only
+& $rscript --vanilla -e "renv::restore(project='.', prompt=FALSE)"
+```
+
+If port 8791 is already occupied, set `$env:ECODATA_PORT = "8792"` before launching and open **http://127.0.0.1:8792/** instead.
+
+For report export, Quarto must be on `PATH` or selected with `ECODATA_QUARTO`. If Chrome or Edge is not detected, set `ECODATA_REPORT_BROWSER` to its executable path before launching. See the [application README](ecoplatform-r/README.md) for additional development instructions.
+
 ## Current status
 
-The approved first implementation now includes immutable input registration, versioned parser configurations, SQLite processing history, a local Shiny interface and automatic encoding/separator detection. Scientific validation rules, finding review, harvesting and formatted reporting remain later work. The structure below is the agreed roadmap; not every future module is implemented yet.
+The approved first implementation now includes immutable input registration, versioned parser configurations, SQLite processing history, a local Shiny interface and automatic encoding/separator detection. It also includes validation checks, guided finding review, cleaning and formatted report export. Harvesting remains later work. The structure below is the agreed roadmap; not every future module is implemented yet.
 
 Start with the [application README](ecoplatform-r/README.md), [Shiny manual checks](ecoplatform-r/docs/user-guide/shiny-workspace.md) and [verified release scope](ecoplatform-r/docs/verification/2026-11-24-foundation-shiny-detection.md).
 
